@@ -12,6 +12,9 @@ target/
 # local host data (CA, leaf certs)
 .host/
 
+# generated portable build (includes node.exe)
+portable/
+
 # environment / secrets
 .env
 .env.*
