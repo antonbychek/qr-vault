@@ -23,7 +23,7 @@ import {
   VaultError,
   type VaultSession,
 } from '../crypto/vault';
-import { buildSyncPackage, openSyncPackage } from '../sync/package';
+import { buildSyncPackage, openSyncPackage, SyncKeyMismatchError } from '../sync/package';
 import * as storage from '../storage/idb';
 
 export type AppStatus = 'loading' | 'setup' | 'recovery' | 'locked' | 'unlocked';
@@ -51,13 +51,18 @@ export interface VaultApi {
   exportBackup(): Promise<void>;
   importVault(file: File, password: string, mode: ImportMode): Promise<void>;
   makePackage(): Promise<{ bytes: Uint8Array; fingerprint: string }>;
+  makeVaultPackage(): Promise<{ bytes: Uint8Array; fingerprint: string }>;
   applyPackage(bytes: Uint8Array): Promise<{ conflicts: number }>;
+  importVaultBytes(bytes: Uint8Array, password: string, mode: ImportMode): Promise<void>;
   exportSync(): Promise<void>;
   importSync(file: File): Promise<{ conflicts: number }>;
   deleteAll(): Promise<void>;
 }
 
 export function messageForError(error: unknown): string {
+  if (error instanceof SyncKeyMismatchError) {
+    return 'Это пакет от другого хранилища. На телефоне создан отдельный vault. На компьютере откройте «Синхронизация» → «Хранилище» и перенесите его по QR, либо импортируйте vault.qrv.';
+  }
   if (error instanceof VaultError) {
     switch (error.code) {
       case 'bad_password':
@@ -269,9 +274,8 @@ export function useVault(): VaultApi {
     downloadBytes(bytes, `vault-backup-${Date.now()}.qrv`, 'application/octet-stream');
   }, []);
 
-  const importVault = useCallback(
-    async (file: File, password: string, mode: ImportMode): Promise<void> => {
-      const bytes = new Uint8Array(await file.arrayBuffer());
+  const importVaultBytes = useCallback(
+    async (bytes: Uint8Array, password: string, mode: ImportMode): Promise<void> => {
       const incoming = await unlockVaultWithKey(password, bytes);
       const session = sessionRef.current;
 
@@ -292,12 +296,26 @@ export function useVault(): VaultApi {
     [state, deviceId, deviceName, persist],
   );
 
+  const importVault = useCallback(
+    async (file: File, password: string, mode: ImportMode): Promise<void> => {
+      await importVaultBytes(new Uint8Array(await file.arrayBuffer()), password, mode);
+    },
+    [importVaultBytes],
+  );
+
   const makePackage = useCallback(async (): Promise<{ bytes: Uint8Array; fingerprint: string }> => {
     const session = sessionRef.current;
     if (!session || !state) throw new Error('Хранилище заблокировано.');
     const hlc = formatHlc(nextHlc(null, deviceId));
     return buildSyncPackage(state, session.dek, deviceId, hlc);
   }, [state, deviceId]);
+
+  /** The encrypted vault file itself, for onboarding a new device via QR. */
+  const makeVaultPackage = useCallback(async (): Promise<{ bytes: Uint8Array; fingerprint: string }> => {
+    const session = sessionRef.current;
+    if (!session || !state) throw new Error('Хранилище заблокировано.');
+    return { bytes: saveVault(session, state), fingerprint: 'vault' };
+  }, [state]);
 
   const applyPackage = useCallback(
     async (bytes: Uint8Array): Promise<{ conflicts: number }> => {
@@ -306,7 +324,7 @@ export function useVault(): VaultApi {
       const currentBytes = saveVault(session, state);
       await storage.saveBackupBytes(currentBytes);
 
-      const incoming = openSyncPackage(session.dek, bytes);
+      const incoming = openSyncPackage(session.dek, bytes, state.keyId);
       const merged = mergeVaults(touchDevice(state, deviceId, deviceName), incoming.state);
       persist(merged);
       return { conflicts: merged.conflicts.length + Object.keys(merged.settingsConflicts).length };
@@ -355,7 +373,9 @@ export function useVault(): VaultApi {
     exportVault,
     exportBackup,
     importVault,
+    importVaultBytes,
     makePackage,
+    makeVaultPackage,
     applyPackage,
     exportSync,
     importSync,

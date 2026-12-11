@@ -207,7 +207,9 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
       {syncOpen && (
         <SyncPanel
           makePackage={api.makePackage}
+          makeVaultPackage={api.makeVaultPackage}
           applyPackage={api.applyPackage}
+          importVaultBytes={api.importVaultBytes}
           exportSync={api.exportSync}
           importSync={api.importSync}
           onConflicts={() => {

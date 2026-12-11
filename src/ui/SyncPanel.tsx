@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { encodeFrames } from '../sync/frames';
-import { createFrameCollector, type FrameCollector } from '../sync/frames';
+import { createFrameCollector, encodeFrames, type FrameCollector } from '../sync/frames';
 import { QrScanner } from './QrScanner';
 import { QrView } from './QrView';
+import type { ImportMode } from './useVault';
 import { messageForError } from './useVault';
 
 interface SyncPanelProps {
   makePackage(): Promise<{ bytes: Uint8Array; fingerprint: string }>;
+  makeVaultPackage(): Promise<{ bytes: Uint8Array; fingerprint: string }>;
   applyPackage(bytes: Uint8Array): Promise<{ conflicts: number }>;
+  importVaultBytes(bytes: Uint8Array, password: string, mode: ImportMode): Promise<void>;
   exportSync(): Promise<void>;
   importSync(file: File): Promise<{ conflicts: number }>;
   onConflicts(): void;
@@ -15,16 +17,30 @@ interface SyncPanelProps {
 }
 
 type Tab = 'show' | 'scan' | 'file';
+type Mode = 'sync' | 'vault';
+
+function isVaultFile(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 4 &&
+    bytes[0] === 0x51 &&
+    bytes[1] === 0x52 &&
+    bytes[2] === 0x56 &&
+    bytes[3] === 0x32
+  );
+}
 
 export function SyncPanel({
   makePackage,
+  makeVaultPackage,
   applyPackage,
+  importVaultBytes,
   exportSync,
   importSync,
   onConflicts,
   onClose,
 }: SyncPanelProps) {
   const [tab, setTab] = useState<Tab>('show');
+  const [mode, setMode] = useState<Mode>('sync');
   const [frames, setFrames] = useState<string[]>([]);
   const [fingerprint, setFingerprint] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,6 +49,8 @@ export function SyncPanel({
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [conflicts, setConflicts] = useState(0);
+  const [pendingVault, setPendingVault] = useState<Uint8Array | null>(null);
+  const [vaultPassword, setVaultPassword] = useState('');
   const collectorRef = useRef<FrameCollector>(createFrameCollector());
   const appliedRef = useRef(false);
 
@@ -41,7 +59,7 @@ export function SyncPanel({
     setError(null);
     setResult(null);
     try {
-      const pkg = await makePackage();
+      const pkg = mode === 'vault' ? await makeVaultPackage() : await makePackage();
       setFingerprint(pkg.fingerprint);
       setFrames(encodeFrames(pkg.bytes));
     } catch (cause) {
@@ -53,9 +71,18 @@ export function SyncPanel({
   }
 
   useEffect(() => {
-    if (tab === 'show' && frames.length === 0) void refreshPackage();
+    if (tab === 'show') void refreshPackage();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
+  }, [tab, mode]);
+
+  function selectMode(next: Mode): void {
+    if (next === mode) return;
+    setMode(next);
+    setFrames([]);
+    setFingerprint('');
+    setResult(null);
+    setError(null);
+  }
 
   function startScan(): void {
     collectorRef.current = createFrameCollector();
@@ -63,6 +90,8 @@ export function SyncPanel({
     setProgress({ done: 0, total: 0 });
     setResult(null);
     setError(null);
+    setPendingVault(null);
+    setVaultPassword('');
     setScanning(true);
   }
 
@@ -80,6 +109,13 @@ export function SyncPanel({
     if (state.status === 'complete' && state.bytes) {
       appliedRef.current = true;
       setScanning(false);
+      setProgress(null);
+
+      if (isVaultFile(state.bytes)) {
+        setPendingVault(state.bytes);
+        return;
+      }
+
       setBusy(true);
       try {
         const applied = await applyPackage(state.bytes);
@@ -94,6 +130,22 @@ export function SyncPanel({
       } finally {
         setBusy(false);
       }
+    }
+  }
+
+  async function importPending(): Promise<void> {
+    if (!pendingVault) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await importVaultBytes(pendingVault, vaultPassword, 'replace');
+      setPendingVault(null);
+      setVaultPassword('');
+      setResult('Хранилище перенесено. Теперь синхронизация будет работать.');
+    } catch (cause) {
+      setError(messageForError(cause));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -129,18 +181,46 @@ export function SyncPanel({
 
         {tab === 'show' && (
           <div className="stack">
+            <div className="segmented">
+              <button
+                type="button"
+                className={mode === 'sync' ? 'seg active' : 'seg'}
+                onClick={() => selectMode('sync')}
+              >
+                Изменения
+              </button>
+              <button
+                type="button"
+                className={mode === 'vault' ? 'seg active' : 'seg'}
+                onClick={() => selectMode('vault')}
+              >
+                Хранилище на новое устройство
+              </button>
+            </div>
+
+            {mode === 'vault' && (
+              <div className="notice warn">
+                Это полное зашифрованное хранилище, а не пакет изменений. На новом
+                устройстве отсканируйте QR и введите мастер-пароль с этого компьютера.
+                Локальное хранилище на новом устройстве будет заменено.
+              </div>
+            )}
+
             {frames.length > 0 ? (
               <>
                 <QrView frames={frames} fps={8} />
                 <div className="row-between">
-                  <span className="hint">Отпечаток: {fingerprint}</span>
+                  <span className="hint">
+                    {mode === 'vault' ? 'Полное хранилище' : `Отпечаток: ${fingerprint}`}
+                  </span>
                   <button type="button" className="link" onClick={() => void refreshPackage()} disabled={busy}>
-                    Обновить пакет
+                    Обновить
                   </button>
                 </div>
                 <p className="hint">
-                  На другом устройстве откройте «Сканировать» и наведите камеру. После
-                  приёма повторите в обратную сторону — изменения с обеих сторон сольются.
+                  {mode === 'vault'
+                    ? 'На телефоне откройте «Сканировать» и наведите камеру. После сбора кадров введите мастер-пароль.'
+                    : 'На другом устройстве откройте «Сканировать» и наведите камеру. После приёма повторите в обратную сторону — изменения с обеих сторон сольются.'}
                 </p>
               </>
             ) : (
@@ -151,30 +231,73 @@ export function SyncPanel({
 
         {tab === 'scan' && (
           <div className="stack">
-            {!scanning && (
-              <button type="button" className="primary" onClick={startScan}>
-                Включить камеру
-              </button>
-            )}
-            {scanning && (
-              <QrScanner
-                active={scanning}
-                onFrame={(text) => void handleFrame(text)}
-                onStop={() => setScanning(false)}
-              />
-            )}
-            {progress && progress.total > 0 && (
-              <div className="progress">
-                <div className="progress-bar" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
-                <span>
-                  {progress.done} / {progress.total} кадров
-                </span>
+            {pendingVault ? (
+              <div className="stack">
+                <div className="notice warn">
+                  Это зашифрованное хранилище с другого устройства. Введите его
+                  мастер-пароль. Локальное хранилище на этом устройстве будет заменено.
+                </div>
+                <label className="field">
+                  <span>Мастер-пароль с компьютера</span>
+                  <input
+                    type="password"
+                    autoFocus
+                    value={vaultPassword}
+                    onChange={(event) => setVaultPassword(event.target.value)}
+                  />
+                </label>
+                <div className="actions-row">
+                  <button
+                    type="button"
+                    className="primary"
+                    disabled={busy || vaultPassword.length === 0}
+                    onClick={() => void importPending()}
+                  >
+                    {busy ? 'Проверяем…' : 'Импортировать хранилище'}
+                  </button>
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      setPendingVault(null);
+                      setVaultPassword('');
+                    }}
+                  >
+                    Отмена
+                  </button>
+                </div>
               </div>
+            ) : (
+              <>
+                {!scanning && (
+                  <button type="button" className="primary" onClick={startScan}>
+                    Включить камеру
+                  </button>
+                )}
+                {scanning && (
+                  <QrScanner
+                    active={scanning}
+                    onFrame={(text) => void handleFrame(text)}
+                    onStop={() => setScanning(false)}
+                  />
+                )}
+                {progress && progress.total > 0 && (
+                  <div className="progress">
+                    <div
+                      className="progress-bar"
+                      style={{ width: `${(progress.done / progress.total) * 100}%` }}
+                    />
+                    <span>
+                      {progress.done} / {progress.total} кадров
+                    </span>
+                  </div>
+                )}
+                <p className="hint">
+                  Понимает и пакет изменений, и полное хранилище. Камера работает только
+                  по HTTPS или на localhost.
+                </p>
+              </>
             )}
-            <p className="hint">
-              Камера работает только по HTTPS или на localhost. Если камера недоступна,
-              используйте вкладку «Файл».
-            </p>
           </div>
         )}
 
@@ -208,8 +331,8 @@ export function SyncPanel({
               />
             </label>
             <p className="hint">
-              Файл содержит зашифрованный пакет. Его можно передать любым способом:
-              USB, Bluetooth, мессенджер — без ключа он бесполезен.
+              Для первого переноса хранилища используйте «Показать QR» → «Хранилище на
+              новое устройство» или импортируйте vault.qrv в настройках.
             </p>
           </div>
         )}

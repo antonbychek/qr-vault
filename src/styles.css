@@ -704,6 +704,31 @@ button.link.danger {
   color: var(--text);
 }
 
+.segmented {
+  display: flex;
+  gap: 4px;
+  background: #12161f;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+}
+
+.seg {
+  flex: 1;
+  background: none;
+  border: 0;
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.seg.active {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
 /* Settings */
 
 .settings-grid {

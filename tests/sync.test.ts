@@ -4,7 +4,7 @@ import { addItem } from '../src/core/items';
 import { formatHlc } from '../src/core/hlc';
 import { createEmptyState } from '../src/core/state';
 import { randomBytes } from '../src/crypto/random';
-import { buildSyncPackage, openSyncPackage } from '../src/sync/package';
+import { buildSyncPackage, openSyncPackage, SyncKeyMismatchError } from '../src/sync/package';
 import { createFrameCollector, encodeFrames, parseFrame } from '../src/sync/frames';
 
 function sampleState() {
@@ -40,6 +40,13 @@ describe('sync package', () => {
     const tampered = pkg.bytes.slice();
     tampered[tampered.length - 1] = tampered[tampered.length - 1]! ^ 0xff;
     expect(() => openSyncPackage(dek, tampered)).toThrow();
+  });
+
+  it('detects a package from another vault before decryption', () => {
+    const pkg = buildSyncPackage(sampleState(), dek, 'dev-a', hlc);
+    expect(() => openSyncPackage(dek, pkg.bytes, 'another-key-id')).toThrow(
+      SyncKeyMismatchError,
+    );
   });
 });
 

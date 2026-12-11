@@ -25,6 +25,18 @@ export interface OpenedSyncPackage {
   fingerprint: string;
 }
 
+export class SyncKeyMismatchError extends Error {
+  readonly code = 'key_mismatch';
+
+  constructor(
+    readonly expectedKeyId: string,
+    readonly actualKeyId: string,
+  ) {
+    super('sync package belongs to another vault key');
+    this.name = 'SyncKeyMismatchError';
+  }
+}
+
 function aadFor(envelope: Omit<SyncEnvelope, 'nonce' | 'payload'>): Uint8Array {
   return canonicalBytes(envelope);
 }
@@ -55,7 +67,11 @@ export function buildSyncPackage(
   return { bytes, fingerprint };
 }
 
-export function openSyncPackage(dek: Uint8Array, bytes: Uint8Array): OpenedSyncPackage {
+export function openSyncPackage(
+  dek: Uint8Array,
+  bytes: Uint8Array,
+  expectedKeyId?: string,
+): OpenedSyncPackage {
   assertLimit('maxSyncBody', bytes.length);
 
   let envelope: SyncEnvelope;
@@ -66,6 +82,11 @@ export function openSyncPackage(dek: Uint8Array, bytes: Uint8Array): OpenedSyncP
   }
   if (envelope.format !== 'qrvs' || envelope.version !== 1) {
     throw new Error('unsupported sync package format');
+  }
+  // Check the public key id before attempting decryption: a different key
+  // would otherwise surface as an opaque "invalid tag" from the AEAD.
+  if (expectedKeyId && envelope.keyId !== expectedKeyId) {
+    throw new SyncKeyMismatchError(expectedKeyId, envelope.keyId);
   }
 
   const aad = aadFor({
