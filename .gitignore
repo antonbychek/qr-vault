@@ -1,0 +1,34 @@
+# dependencies
+node_modules/
+.pnp/
+.pnp.js
+
+# build
+dist/
+build/
+target/
+*.tsbuildinfo
+
+# environment / secrets
+.env
+.env.*
+!.env.example
+*.qrv
+*.qrv.bak
+*.key
+*.pem
+*.crt
+
+# tooling
+.vite/
+.eslintcache
+coverage/
+playwright-report/
+test-results/
+
+# os / ide
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
