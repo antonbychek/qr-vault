@@ -21,6 +21,13 @@ if (!existsSync(join(DIST, 'index.html'))) {
 
 mkdirSync(DATA, { recursive: true });
 
+function ipPriority(ip) {
+  if (ip.startsWith('192.168.')) return 0;
+  if (ip.startsWith('10.')) return 1;
+  if (/^172\.(1[6-9]|2\d|3[01])\./.test(ip)) return 2;
+  return 3;
+}
+
 function lanIps() {
   const result = [];
   for (const addresses of Object.values(networkInterfaces())) {
@@ -28,7 +35,9 @@ function lanIps() {
       if (address.family === 'IPv4' && !address.internal) result.push(address.address);
     }
   }
-  return [...new Set(result)].sort();
+  return [...new Set(result)].sort(
+    (left, right) => ipPriority(left) - ipPriority(right) || left.localeCompare(right),
+  );
 }
 
 const IPS = lanIps();

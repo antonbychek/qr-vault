@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import type { Item } from '../core/types';
 import { ConflictPanel } from './ConflictPanel';
+import { InstallPanel } from './InstallPanel';
 import { ItemEditor } from './ItemEditor';
 import { SettingsPanel } from './SettingsPanel';
 import { SyncPanel } from './SyncPanel';
@@ -25,6 +26,7 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
   const [tag, setTag] = useState('');
   const [editor, setEditor] = useState<Item | 'new' | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const [conflictsOpen, setConflictsOpen] = useState(false);
   const [trashOpen, setTrashOpen] = useState(false);
@@ -53,6 +55,9 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
           <span>qr-vault</span>
         </div>
         <div className="topbar-actions">
+          <button type="button" className="secondary" onClick={() => setInstallOpen(true)}>
+            📱 На телефон
+          </button>
           <button type="button" className="secondary" onClick={() => setSyncOpen(true)}>
             Синхронизация
           </button>
@@ -179,6 +184,8 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
           onClose={() => setSettingsOpen(false)}
         />
       )}
+
+      {installOpen && <InstallPanel onClose={() => setInstallOpen(false)} />}
 
       {syncOpen && (
         <SyncPanel

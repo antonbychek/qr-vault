@@ -263,6 +263,40 @@ button.link.danger {
   word-break: break-all;
 }
 
+.selectable {
+  user-select: text;
+}
+
+.notice.mono {
+  white-space: pre-wrap;
+}
+
+.install-grid {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.install-qr {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+}
+
+.install-steps ol {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.install-steps li {
+  color: var(--text);
+}
+
 .notice {
   border: 1px solid var(--border);
   background: #141821;
@@ -391,6 +425,8 @@ button.link.danger {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .content {
@@ -840,6 +876,10 @@ button.link.danger {
 
 @media (max-width: 720px) {
   .settings-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .install-grid {
     grid-template-columns: 1fr;
   }
 
