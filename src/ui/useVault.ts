@@ -102,6 +102,17 @@ export function useVault(): VaultApi {
 
   useEffect(() => {
     let cancelled = false;
+    let settled = false;
+
+    const watchdog = window.setTimeout(() => {
+      if (cancelled || settled) return;
+      settled = true;
+      setError(
+        'Хранилище не открылось за 10 секунд. Обычно это значит, что IndexedDB занят другой вкладкой qr-vault. Закройте другие вкладки/окна приложения и нажмите «Перезагрузить». Данные при этом не удаляются.',
+      );
+      setStatus('recovery');
+    }, 10_000);
+
     void (async () => {
       try {
         const [bytes, installed, id, name] = await Promise.all([
@@ -110,21 +121,28 @@ export function useVault(): VaultApi {
           storage.getDeviceId(),
           storage.getDeviceName(),
         ]);
-        if (cancelled) return;
+        if (cancelled || settled) return;
+        settled = true;
+        window.clearTimeout(watchdog);
         setDeviceId(id);
         setDeviceName(name);
         if (bytes) setStatus('locked');
         else if (installed) setStatus('recovery');
         else setStatus('setup');
       } catch (cause) {
-        if (!cancelled) {
-          setError(messageForError(cause));
-          setStatus('setup');
-        }
+        if (cancelled || settled) return;
+        settled = true;
+        window.clearTimeout(watchdog);
+        setError(messageForError(cause));
+        // Never fall through to "create a new vault" when existing data
+        // could not be read: that could hide or overwrite the user's data.
+        setStatus('recovery');
       }
     })();
+
     return () => {
       cancelled = true;
+      window.clearTimeout(watchdog);
     };
   }, []);
 

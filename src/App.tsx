@@ -63,6 +63,7 @@ export default function App() {
       ) : (
         <LockScreen
           mode={api.status === 'setup' ? 'setup' : api.status === 'recovery' ? 'recovery' : 'locked'}
+          startupError={api.error}
           onCreate={api.create}
           onUnlock={api.unlock}
           onImport={(file, password) => api.importVault(file, password, 'replace')}

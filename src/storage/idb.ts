@@ -16,13 +16,45 @@ let dbPromise: Promise<IDBDatabase> | null = null;
 function openDb(): Promise<IDBDatabase> {
   if (dbPromise) return dbPromise;
   dbPromise = new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      dbPromise = null;
+      reject(
+        new Error(
+          'IndexedDB не открылся за 8 секунд. Закройте другие вкладки qr-vault и перезагрузите приложение.',
+        ),
+      );
+    }, 8_000);
+
+    const fail = (cause: unknown): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      dbPromise = null;
+      reject(cause);
+    };
+
     const request = indexedDB.open(DB_NAME, DB_VERSION);
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
     };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('failed to open IndexedDB'));
+    request.onsuccess = () => {
+      if (settled) {
+        request.result.close();
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
+    request.onerror = () => fail(request.error ?? new Error('failed to open IndexedDB'));
+    request.onblocked = () =>
+      fail(new Error('IndexedDB заблокирован другой вкладкой qr-vault. Закройте её и повторите.'));
   });
   return dbPromise;
 }

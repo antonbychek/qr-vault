@@ -344,6 +344,8 @@ ol{padding-left:20px}li{margin:8px 0}.fp{background:#0b0d12;border:1px solid #26
   <p class="muted"><b>Удалить ошибочный Wi-Fi-сертификат:</b> «Шифрование и
     учётные данные» → «Сертификаты Wi-Fi» (или «Сертификаты пользователя») →
     выбрать qr-vault → «Удалить».</p>
+  <p class="muted">Если что-то не открывается:
+    <a href="http://${PRIMARY_IP}:${HTTP_PORT}/diag">открыть диагностику</a>.</p>
 </div>
 <div class="card">
   <b>2. Откройте приложение</b>
@@ -368,9 +370,104 @@ ol{padding-left:20px}li{margin:8px 0}.fp{background:#0b0d12;border:1px solid #26
 </main></body></html>`;
 }
 
+function diagPage() {
+  return `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>qr-vault — диагностика</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#0f1115;color:#e7e9ee;font:16px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.55}
+main{max-width:600px;margin:0 auto;padding:24px}h1{font-size:24px;margin:0 0 8px}.muted{color:#9aa3b2}
+.card{background:#171a21;border:1px solid #262b36;border-radius:14px;padding:16px;margin:14px 0}
+pre{white-space:pre-wrap;word-break:break-word;background:#0b0d12;border:1px solid #262b36;border-radius:10px;padding:12px;font-size:12.5px}
+a.button{display:inline-block;background:#5b8cff;color:#fff;text-decoration:none;border-radius:10px;padding:10px 14px;margin:4px 6px 4px 0;font-weight:600}
+.warn{background:#2a2213;border:1px solid #5c4a1f;border-radius:10px;padding:12px;color:#f0d9a8}
+.mono{font-family:ui-monospace,Consolas,monospace;word-break:break-all;font-size:12.5px}
+</style></head>
+<body><main>
+<h1>Диагностика qr-vault</h1>
+<p class="muted">Откройте эту страницу на телефоне по HTTP. Она проверит сеть и HTTPS, не трогая пароли.</p>
+
+<div class="card">
+  <b>Сервер</b>
+  <div class="mono">IP: ${IPS.join(', ') || '—'}</div>
+  <div class="mono">HTTP: ${HTTP_PORT} · HTTPS: ${HTTPS_PORT}</div>
+  <div class="mono">CA: ${tls.fingerprint}</div>
+</div>
+
+<div class="card">
+  <b>Проверка</b>
+  <pre id="out">Проверяем…</pre>
+  <button onclick="location.reload()">Повторить</button>
+</div>
+
+<div class="card">
+  <b>Ссылки</b><br>
+  <a class="button" href="http://${PRIMARY_IP}:${HTTP_PORT}/install">Установка / сертификат</a>
+  <a class="button" href="${HTTPS_ORIGIN}/">Открыть HTTPS-приложение</a>
+</div>
+
+<div class="warn">
+  Не очищайте «данные сайта» в Chrome — это удалит IndexedDB с паролями.
+  Если иконка на главном экране висит, откройте HTTPS-ссылку в обычной вкладке
+  Chrome. Если она открывается — удалите старую иконку и добавьте заново:
+  данные останутся, потому что origin не меняется.
+</div>
+
+<div class="card">
+  <b>Если ничего не открывается</b>
+  <p class="muted">Проверьте, что телефон в той же Wi-Fi, выключен VPN и мобильные
+  данные не перехватывают трафик. Android часто уводит запросы в мобильную сеть,
+  если Wi-Fi без интернета.</p>
+</div>
+
+<script>
+const out = document.getElementById('out');
+const lines = [];
+function log(...args) { lines.push(args.map(String).join(' ')); out.textContent = lines.join('\\n'); }
+log('origin:', location.origin);
+log('online:', navigator.onLine);
+if (navigator.connection) log('connection:', navigator.connection.effectiveType || '?', navigator.connection.type || '');
+log('userAgent:', navigator.userAgent);
+
+(async () => {
+  try {
+    const started = performance.now();
+    const r = await fetch('/api/info', { cache: 'no-store' });
+    log('HTTP API:', r.status, Math.round(performance.now() - started) + 'ms');
+  } catch (e) {
+    log('HTTP API: FAIL', e.name, e.message);
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const started = performance.now();
+    const r = await fetch('${HTTPS_ORIGIN}/api/info', {
+      mode: 'no-cors',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    log('HTTPS:', r.type, 'OK', Math.round(performance.now() - started) + 'ms');
+  } catch (e) {
+    log('HTTPS: FAIL', e.name, e.message);
+    log('→ скорее всего сертификат не установлен как CA или не тот адрес/сеть');
+  }
+})();
+</script>
+</main></body></html>`;
+}
+
 function requestHandler(kind) {
   return (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
+
+    if (url.pathname === '/diag') {
+      securityHeaders(res);
+      send(res, 200, 'text/html; charset=utf-8', diagPage());
+      return;
+    }
 
     if (url.pathname === '/api/info') {
       res.writeHead(200, {

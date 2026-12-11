@@ -4,12 +4,13 @@ import { messageForError } from './useVault';
 
 interface LockScreenProps {
   mode: 'setup' | 'locked' | 'recovery';
+  startupError?: string | null;
   onCreate(password: string): Promise<void>;
   onUnlock(password: string): Promise<void>;
   onImport(file: File, password: string): Promise<void>;
 }
 
-export function LockScreen({ mode, onCreate, onUnlock, onImport }: LockScreenProps) {
+export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }: LockScreenProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -72,9 +73,8 @@ export function LockScreen({ mode, onCreate, onUnlock, onImport }: LockScreenPro
 
         {mode === 'recovery' && !importMode && (
           <div className="notice warn">
-            Хранилище не найдено, но приложение уже использовалось. Возможно, браузер
-            очистил данные. Восстановите vault из файла — новый пустой vault не создаётся
-            автоматически.
+            {startupError ??
+              'Хранилище не найдено, но приложение уже использовалось. Возможно, браузер очистил данные. Восстановите vault из файла — новый пустой vault не создаётся автоматически.'}
           </div>
         )}
 
@@ -185,6 +185,11 @@ export function LockScreen({ mode, onCreate, onUnlock, onImport }: LockScreenPro
           >
             {importMode ? 'Назад ко входу' : 'Импортировать vault из файла'}
           </button>
+          {mode === 'recovery' && (
+            <button type="button" className="link" onClick={() => window.location.reload()}>
+              Перезагрузить
+            </button>
+          )}
           {mode === 'recovery' && (
             <button
               type="button"
