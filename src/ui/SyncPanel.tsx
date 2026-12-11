@@ -208,7 +208,7 @@ export function SyncPanel({
 
             {frames.length > 0 ? (
               <>
-                <QrView frames={frames} fps={8} />
+                <QrView frames={frames} fps={2} />
                 <div className="row-between">
                   <span className="hint">
                     {mode === 'vault' ? 'Полное хранилище' : `Отпечаток: ${fingerprint}`}

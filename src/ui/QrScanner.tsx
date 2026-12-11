@@ -23,23 +23,38 @@ export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
     let raf = 0;
     let lastText = '';
     let lastAt = 0;
+    let lastDecode = 0;
 
     const tick = (): void => {
       if (!running) return;
       const video = videoRef.current;
       const canvas = canvasRef.current;
       if (video && canvas && video.readyState >= video.HAVE_ENOUGH_DATA) {
+        const now = performance.now();
+        // Decoding every animation frame is too heavy on phones. 12 decodes/s
+        // is enough and leaves CPU for the camera and the UI.
+        if (now - lastDecode < 80) {
+          raf = requestAnimationFrame(tick);
+          return;
+        }
+        lastDecode = now;
+
         const width = video.videoWidth;
         const height = video.videoHeight;
         if (width && height) {
-          if (canvas.width !== width) canvas.width = width;
-          if (canvas.height !== height) canvas.height = height;
+          // Downscale: jsQR is much faster on ~720px than on a 1080p frame.
+          const scale = Math.min(1, 720 / Math.max(width, height));
+          const targetWidth = Math.max(1, Math.round(width * scale));
+          const targetHeight = Math.max(1, Math.round(height * scale));
+          if (canvas.width !== targetWidth) canvas.width = targetWidth;
+          if (canvas.height !== targetHeight) canvas.height = targetHeight;
           const context = canvas.getContext('2d', { willReadFrequently: true });
           if (context) {
-            context.drawImage(video, 0, 0, width, height);
-            const image = context.getImageData(0, 0, width, height);
-            const code = jsQR(image.data, width, height, { inversionAttempts: 'dontInvert' });
-            const now = performance.now();
+            context.drawImage(video, 0, 0, targetWidth, targetHeight);
+            const image = context.getImageData(0, 0, targetWidth, targetHeight);
+            const code = jsQR(image.data, targetWidth, targetHeight, {
+              inversionAttempts: 'dontInvert',
+            });
             if (code?.data && (code.data !== lastText || now - lastAt > 400)) {
               lastText = code.data;
               lastAt = now;
@@ -57,7 +72,12 @@ export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
           throw new Error('Камера недоступна в этом браузере.');
         }
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' } },
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30 },
+          },
           audio: false,
         });
         if (!running) {
