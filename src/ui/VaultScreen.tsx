@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Item } from '../core/types';
+import { copySecret } from './clipboard';
 import { ConflictPanel } from './ConflictPanel';
 import { InstallPanel } from './InstallPanel';
 import { ItemEditor } from './ItemEditor';
@@ -119,27 +120,43 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
           <ul className="item-list">
             {visible.map((item) => (
               <li key={item.id}>
-                <button type="button" className="item" onClick={() => setEditor(item)}>
-                  <div className="item-main">
-                    <div className="item-title">
-                      {item.title}
-                      {item.conflictId && <span className="badge danger">конфликт</span>}
-                    </div>
-                    <div className="item-sub">
-                      {item.fields.username || item.fields.url || 'без логина'}
-                    </div>
-                    {item.tags.length > 0 && (
-                      <div className="item-tags">
-                        {item.tags.map((entry) => (
-                          <span key={entry} className="tag">
-                            {entry}
-                          </span>
-                        ))}
+                <div className="item">
+                  <button type="button" className="item-open" onClick={() => setEditor(item)}>
+                    <div className="item-main">
+                      <div className="item-title">
+                        {item.title}
+                        {item.conflictId && <span className="badge danger">конфликт</span>}
                       </div>
-                    )}
-                  </div>
-                  <span className="item-type">{item.type}</span>
-                </button>
+                      <div className="item-sub">
+                        {item.fields.username || item.fields.url || 'без логина'}
+                      </div>
+                      {item.tags.length > 0 && (
+                        <div className="item-tags">
+                          {item.tags.map((entry) => (
+                            <span key={entry} className="tag">
+                              {entry}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <span className="item-type">{item.type}</span>
+                  </button>
+                  {item.fields.password && (
+                    <button
+                      type="button"
+                      className="icon copy"
+                      title="Копировать пароль"
+                      aria-label={`Копировать пароль: ${item.title}`}
+                      onClick={() => {
+                        const value = item.fields.password;
+                        if (value) void copySecret(value, onToast);
+                      }}
+                    >
+                      ⧉
+                    </button>
+                  )}
+                </div>
               </li>
             ))}
           </ul>

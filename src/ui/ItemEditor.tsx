@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Item, ItemType } from '../core/types';
+import { copySecret } from './clipboard';
 import { formatHlcDate } from './format';
 import {
   DEFAULT_PASSWORD_OPTIONS,
@@ -60,26 +61,7 @@ export function ItemEditor({ item, onSave, onDelete, onClose, onToast }: ItemEdi
   }
 
   async function copyPassword(): Promise<void> {
-    if (!password) return;
-    try {
-      await navigator.clipboard.writeText(password);
-      onToast('Пароль скопирован. Буфер очистится через 30 секунд.');
-      const isAndroid = /Android/i.test(navigator.userAgent);
-      if (!isAndroid) {
-        window.setTimeout(() => {
-          void (async () => {
-            try {
-              const current = await navigator.clipboard.readText();
-              if (current === password) await navigator.clipboard.writeText('');
-            } catch {
-              // Нет разрешения на чтение — не затираем чужое значение.
-            }
-          })();
-        }, 30_000);
-      }
-    } catch {
-      onToast('Не удалось скопировать: браузер заблокировал доступ к буферу.');
-    }
+    await copySecret(password, onToast);
   }
 
   return (

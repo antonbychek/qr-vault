@@ -12,6 +12,7 @@ interface LockScreenProps {
 export function LockScreen({ mode, onCreate, onUnlock, onImport }: LockScreenProps) {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [importFile, setImportFile] = useState<File | null>(null);
@@ -78,17 +79,29 @@ export function LockScreen({ mode, onCreate, onUnlock, onImport }: LockScreenPro
         )}
 
         <form onSubmit={submit} className="stack">
-          <label className="field">
-            <span>Мастер-пароль</span>
-            <input
-              type="password"
-              autoFocus
-              autoComplete={isSetup ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              placeholder={isSetup ? 'Минимум 12 символов' : 'Введите пароль'}
-            />
-          </label>
+          <div className="field">
+            <label htmlFor="master-password">Мастер-пароль</label>
+            <div className="input-row">
+              <input
+                id="master-password"
+                type={showPassword ? 'text' : 'password'}
+                autoFocus
+                autoComplete={isSetup ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={isSetup ? 'Минимум 12 символов' : 'Введите пароль'}
+              />
+              <button
+                type="button"
+                className="icon"
+                onClick={() => setShowPassword((value) => !value)}
+                title={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+              >
+                {showPassword ? '🙈' : '👁'}
+              </button>
+            </div>
+          </div>
 
           {isSetup && (
             <>
@@ -104,16 +117,28 @@ export function LockScreen({ mode, onCreate, onUnlock, onImport }: LockScreenPro
                 </div>
               </div>
 
-              <label className="field">
-                <span>Повторите пароль</span>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder="Ещё раз"
-                />
-              </label>
+              <div className="field">
+                <label htmlFor="confirm-password">Повторите пароль</label>
+                <div className="input-row">
+                  <input
+                    id="confirm-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    placeholder="Ещё раз"
+                  />
+                  <button
+                    type="button"
+                    className="icon"
+                    onClick={() => setShowPassword((value) => !value)}
+                    title={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                    aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                  >
+                    {showPassword ? '🙈' : '👁'}
+                  </button>
+                </div>
+              </div>
 
               <div className="notice">
                 Пароль не хранится и не восстанавливается. Если его потерять, данные

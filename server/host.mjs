@@ -62,8 +62,8 @@ function createCa() {
   cert.setSubject(attrs);
   cert.setIssuer(attrs);
   cert.setExtensions([
-    { name: 'basicConstraints', cA: true },
-    { name: 'keyUsage', keyCertSign: true, cRLSign: true, digitalSignature: true },
+    { name: 'basicConstraints', cA: true, pathLenConstraint: 0, critical: true },
+    { name: 'keyUsage', keyCertSign: true, cRLSign: true, critical: true },
     { name: 'subjectKeyIdentifier' },
   ]);
   cert.sign(keys.privateKey, forge.md.sha256.create());
@@ -82,14 +82,19 @@ function createLeaf(ca) {
   cert.validity.notBefore = new Date(Date.now() - DAY);
   cert.validity.notAfter = new Date(Date.now() + 90 * DAY);
 
+  const caSkiHex = ca.cert.getExtension('subjectKeyIdentifier')?.subjectKeyIdentifier;
+  // forge expects the raw identifier bytes, not its hex representation.
+  const caSki = caSkiHex ? Buffer.from(caSkiHex.replaceAll(':', ''), 'hex').toString('binary') : null;
+
   cert.setSubject([
     { name: 'commonName', value: 'qr-vault local' },
     { name: 'organizationName', value: 'qr-vault' },
   ]);
   cert.setIssuer(ca.cert.subject.attributes);
-  cert.setExtensions([
-    { name: 'basicConstraints', cA: false },
-    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
+
+  const extensions = [
+    { name: 'basicConstraints', cA: false, critical: true },
+    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true, critical: true },
     { name: 'extKeyUsage', serverAuth: true },
     {
       name: 'subjectAltName',
@@ -100,8 +105,11 @@ function createLeaf(ca) {
       ],
     },
     { name: 'subjectKeyIdentifier' },
-    { name: 'authorityKeyIdentifier', keyIdentifier: true },
-  ]);
+  ];
+  // The AKI must point to the CA key, not to the leaf key.
+  if (caSki) extensions.push({ name: 'authorityKeyIdentifier', keyIdentifier: caSki });
+
+  cert.setExtensions(extensions);
   cert.sign(ca.key, forge.md.sha256.create());
   return { cert, key: keys.privateKey };
 }
@@ -132,6 +140,7 @@ function loadOrCreateTls() {
       const meta = JSON.parse(readFileSync(leafMetaPath, 'utf8'));
       const cert = forge.pki.certificateFromPem(readFileSync(leafCertPath, 'utf8'));
       const fresh =
+        meta.version === 3 &&
         cert.validity.notAfter.getTime() - Date.now() > 14 * DAY &&
         JSON.stringify(meta.sans) === JSON.stringify(expectedSans());
       if (fresh) {
@@ -145,7 +154,10 @@ function loadOrCreateTls() {
     leaf = createLeaf(ca);
     writeFileSync(leafKeyPath, forge.pki.privateKeyToPem(leaf.key));
     writeFileSync(leafCertPath, forge.pki.certificateToPem(leaf.cert));
-    writeFileSync(leafMetaPath, JSON.stringify({ sans: expectedSans(), notAfter: leaf.cert.validity.notAfter }));
+    writeFileSync(
+      leafMetaPath,
+      JSON.stringify({ version: 3, sans: expectedSans(), notAfter: leaf.cert.validity.notAfter }),
+    );
     console.log('Листовой сертификат перевыпущен для:', IPS.join(', ') || 'localhost');
   }
 
@@ -292,19 +304,31 @@ ol{padding-left:20px}li{margin:8px 0}.fp{background:#0b0d12;border:1px solid #26
   <div class="fp mono">${tls.fingerprint}</div>
   <p class="muted">Сверьте его с отпечатком на экране компьютера. Если не совпадает — не продолжайте.</p>
 </div>
+<div class="warn">
+  Эта страница открыта по <b>HTTP</b>, поэтому Chrome показывает «Не защищено» —
+  это нормально. Сертификат устанавливается как раз для HTTPS-приложения по
+  ссылке ниже. Не путайте предупреждение этой страницы с ошибкой HTTPS.
+</div>
 <div class="card">
   <b>1. Установите сертификат</b>
-  <p><a class="button" href="${installUrl}">Скачать сертификат CA</a></p>
+  <p><a class="button" href="${installUrl}">Скачать сертификат CA (.crt)</a></p>
+  <p class="muted">Если Android не принимает файл, попробуйте
+    <a href="http://${PRIMARY_IP}:${HTTP_PORT}/ca.pem">вариант .pem</a>.</p>
   <ol>
     <li>Откройте «Настройки» → «Безопасность» → «Шифрование и учётные данные».</li>
-    <li>«Установить сертификат» → «Сертификат CA».</li>
+    <li>«Установить сертификат» → <b>«Сертификат CA»</b> (не «VPN и приложения»).</li>
     <li>Выберите скачанный файл. Android предупредит о monitoring — это локальный CA.</li>
+    <li>Проверьте: «Доверенные сертификаты» → вкладка «Пользователь» — там должен
+      появиться <b>qr-vault local CA</b>.</li>
   </ol>
 </div>
 <div class="card">
   <b>2. Откройте приложение</b>
-  <p><a class="button" href="${HTTPS_ORIGIN}/">Открыть qr-vault</a></p>
+  <p><a class="button" href="${HTTPS_ORIGIN}/">Открыть qr-vault (HTTPS)</a></p>
   <p class="muted">После загрузки: меню браузера → «Добавить на главный экран».</p>
+  <p class="muted"><b>Если HTTPS всё ещё «Не защищено»:</b> полностью закройте
+    Chrome (уберите из списка задач) и откройте ссылку снова. Проверьте, что
+    адрес начинается с <b>https://</b> и порт <b>47813</b>, а не 47814.</p>
 </div>
 <div class="card">
   <b>3. Проверьте офлайн</b>
@@ -329,10 +353,24 @@ function requestHandler(kind) {
     }
 
     if (kind === 'http') {
-      if (url.pathname === '/ca.crt' || url.pathname === '/ca.pem') {
+      if (url.pathname === '/ca.crt') {
+        // DER is the most compatible format for the Android CA installer.
+        const der = Buffer.from(
+          forge.asn1.toDer(forge.pki.certificateToAsn1(tls.ca.cert)).getBytes(),
+          'binary',
+        );
         res.writeHead(200, {
           'Content-Type': 'application/x-x509-ca-cert',
           'Content-Disposition': 'attachment; filename="qr-vault-ca.crt"',
+          'Cache-Control': 'no-store',
+        });
+        res.end(der);
+        return;
+      }
+      if (url.pathname === '/ca.pem') {
+        res.writeHead(200, {
+          'Content-Type': 'application/x-pem-file',
+          'Content-Disposition': 'attachment; filename="qr-vault-ca.pem"',
           'Cache-Control': 'no-store',
         });
         res.end(tls.caPem);
@@ -353,7 +391,8 @@ const httpServer = createHttpServer(requestHandler('http'));
 const httpsServer = createHttpsServer(
   {
     key: forge.pki.privateKeyToPem(tls.leaf.key),
-    cert: forge.pki.certificateToPem(tls.leaf.cert),
+    // Send the full chain: leaf + local root. Some clients need the root here.
+    cert: `${forge.pki.certificateToPem(tls.leaf.cert)}${forge.pki.certificateToPem(tls.ca.cert)}`,
   },
   requestHandler('https'),
 );

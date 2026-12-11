@@ -144,7 +144,8 @@ h4 {
   gap: 6px;
 }
 
-.field > span {
+.field > span,
+.field > label {
   font-size: 13px;
   color: var(--muted);
 }
@@ -487,12 +488,13 @@ button.link.danger {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   text-align: left;
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 12px 14px;
+  cursor: default;
 }
 
 .item:hover {
@@ -501,6 +503,35 @@ button.link.danger {
 
 .item.static {
   cursor: default;
+}
+
+.item-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.item-open:hover {
+  background: none;
+}
+
+.item .icon.copy {
+  flex: none;
+  color: var(--muted);
+}
+
+.item .icon.copy:hover {
+  color: var(--text);
+  border-color: #354055;
 }
 
 .item-main {
