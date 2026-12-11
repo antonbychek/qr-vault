@@ -13,7 +13,8 @@
     "test:watch": "vitest",
     "icons": "node scripts/make-icons.mjs",
     "portable": "node scripts/make-portable.mjs",
-    "host": "node server/host.mjs"
+    "host": "node server/host.mjs",
+    "stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-host.ps1"
   },
   "dependencies": {
     "@noble/ciphers": "^1.2.1",

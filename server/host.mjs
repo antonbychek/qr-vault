@@ -1,6 +1,6 @@
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
-import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync, rmSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { networkInterfaces } from 'node:os';
@@ -20,6 +20,20 @@ if (!existsSync(join(DIST, 'index.html'))) {
 }
 
 mkdirSync(DATA, { recursive: true });
+
+// Used by stop.cmd and the desktop stop shortcut. The token is regenerated on
+// every start and only allows shutdown from this machine. Files are written
+// only after both listeners are bound, so a failed second instance cannot
+// overwrite the control files of the running one.
+const SHUTDOWN_TOKEN = randomBytes(24).toString('hex');
+let controlFilesWritten = false;
+
+function writeControlFiles() {
+  if (controlFilesWritten) return;
+  writeFileSync(join(DATA, 'shutdown.token'), SHUTDOWN_TOKEN);
+  writeFileSync(join(DATA, 'host.pid'), String(process.pid));
+  controlFilesWritten = true;
+}
 
 function ipPriority(ip) {
   if (ip.startsWith('192.168.')) return 0;
@@ -469,6 +483,20 @@ function requestHandler(kind) {
       return;
     }
 
+    if (url.pathname === '/api/shutdown') {
+      const remote = req.socket.remoteAddress ?? '';
+      const loopback =
+        remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+      if (req.method !== 'POST' || !loopback || req.headers['x-shutdown-token'] !== SHUTDOWN_TOKEN) {
+        send(res, 403, 'text/plain; charset=utf-8', 'forbidden');
+        return;
+      }
+      res.writeHead(202, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end('{"ok":true}');
+      setTimeout(() => void shutdown('api'), 50);
+      return;
+    }
+
     if (url.pathname === '/api/info') {
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
@@ -524,7 +552,62 @@ const httpsServer = createHttpsServer(
   requestHandler('https'),
 );
 
+let shuttingDown = false;
+
+async function shutdown(reason) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`\nОстановка qr-vault (${reason})...`);
+
+  const closeServer = (server, name) =>
+    new Promise((resolve) => {
+      if (!server.listening) {
+        resolve();
+        return;
+      }
+      let finished = false;
+      const done = () => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        console.log(`${name} закрыт.`);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        server.closeAllConnections?.();
+        done();
+      }, 2_000);
+      server.close(done);
+      server.closeIdleConnections?.();
+    });
+
+  await Promise.all([
+    closeServer(httpServer, 'HTTP 47814'),
+    closeServer(httpsServer, 'HTTPS 47813'),
+  ]);
+
+  if (controlFilesWritten) {
+    try {
+      rmSync(join(DATA, 'host.pid'), { force: true });
+      rmSync(join(DATA, 'shutdown.token'), { force: true });
+    } catch {
+      // ignore
+    }
+  }
+
+  console.log('Порты 47813 и 47814 свободны. Выход.');
+  process.exit(0);
+}
+
 function fail(error) {
+  if (controlFilesWritten) {
+    try {
+      rmSync(join(DATA, 'host.pid'), { force: true });
+      rmSync(join(DATA, 'shutdown.token'), { force: true });
+    } catch {
+      // ignore
+    }
+  }
   if (error?.code === 'EADDRINUSE') {
     console.error(`Порт занят: ${error.port}. Освободите его и запустите снова.`);
   } else {
@@ -533,16 +616,34 @@ function fail(error) {
   process.exit(1);
 }
 
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));
+process.on('SIGHUP', () => void shutdown('SIGHUP'));
+process.on('uncaughtException', (error) => {
+  console.error('Необработанная ошибка:', error);
+  void shutdown('error');
+});
+process.on('unhandledRejection', (error) => {
+  console.error('Необработанный promise:', error);
+  void shutdown('error');
+});
+
 httpServer.on('error', fail);
 httpsServer.on('error', fail);
+
+function afterListen() {
+  if (httpServer.listening && httpsServer.listening) writeControlFiles();
+}
 
 httpServer.listen(HTTP_PORT, '0.0.0.0', () => {
   console.log(`HTTP bootstrap: http://${PRIMARY_IP}:${HTTP_PORT}/install`);
   console.log(`Desktop (localhost): http://localhost:${HTTP_PORT}/`);
+  afterListen();
 });
 
 httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
   console.log(`HTTPS app: ${HTTPS_ORIGIN}/`);
   console.log(`CA fingerprint: ${tls.fingerprint}`);
   if (IPS.length === 0) console.warn('LAN IPv4 не найден: телефон не сможет подключиться.');
+  afterListen();
 });
