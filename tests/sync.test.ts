@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { canonicalize } from '../src/core/canonical';
+import { addItem } from '../src/core/items';
+import { formatHlc } from '../src/core/hlc';
+import { createEmptyState } from '../src/core/state';
+import { randomBytes } from '../src/crypto/random';
+import { buildSyncPackage, openSyncPackage } from '../src/sync/package';
+import { createFrameCollector, encodeFrames, parseFrame } from '../src/sync/frames';
+
+function sampleState() {
+  const state = createEmptyState();
+  return addItem(state, 'dev-a', {
+    type: 'login',
+    title: 'Example',
+    fields: { username: 'user@example.com', password: 'secret-password' },
+    tags: ['work', 'mail'],
+  }).state;
+}
+
+describe('sync package', () => {
+  const dek = randomBytes(32);
+  const hlc = formatHlc({ ms: 1_700_000_000_000, counter: 0, deviceId: 'dev-a' });
+
+  it('round-trips an encrypted package', () => {
+    const state = sampleState();
+    const pkg = buildSyncPackage(state, dek, 'dev-a', hlc);
+    const opened = openSyncPackage(dek, pkg.bytes);
+    expect(canonicalize(opened.state)).toBe(canonicalize(state));
+    expect(opened.envelope.keyId).toBe(state.keyId);
+    expect(opened.fingerprint).toBe(pkg.fingerprint);
+
+    const text = new TextDecoder().decode(pkg.bytes);
+    expect(text).not.toContain('Example');
+    expect(text).not.toContain('secret-password');
+  });
+
+  it('rejects a wrong key or a tampered package', () => {
+    const pkg = buildSyncPackage(sampleState(), dek, 'dev-a', hlc);
+    expect(() => openSyncPackage(randomBytes(32), pkg.bytes)).toThrow();
+    const tampered = pkg.bytes.slice();
+    tampered[tampered.length - 1] = tampered[tampered.length - 1]! ^ 0xff;
+    expect(() => openSyncPackage(dek, tampered)).toThrow();
+  });
+});
+
+describe('QR frames', () => {
+  const payload = randomBytes(4_000);
+
+  it('encodes and decodes with duplicates and out-of-order frames', () => {
+    const frames = encodeFrames(payload);
+    expect(frames.length).toBeGreaterThan(1);
+    expect(parseFrame(frames[0]!)).not.toBeNull();
+
+    const collector = createFrameCollector();
+    let result = collector.add(frames[1]!);
+    expect(result.status).toBe('progress');
+    collector.add(frames[1]!);
+    for (let index = frames.length - 1; index >= 0; index -= 1) {
+      result = collector.add(frames[index]!);
+    }
+    expect(result.status).toBe('complete');
+    expect(result.bytes).toEqual(payload);
+  });
+
+  it('rejects a corrupted chunk and a foreign package', () => {
+    const frames = encodeFrames(payload);
+    const collector = createFrameCollector();
+    const broken = frames[0]!.slice(0, -1) + (frames[0]!.endsWith('A') ? 'B' : 'A');
+    expect(collector.add(broken).status).toBe('error');
+
+    const other = encodeFrames(randomBytes(1_000));
+    const mixed = createFrameCollector();
+    mixed.add(frames[0]!);
+    expect(mixed.add(other[0]!).status).toBe('error');
+  });
+
+  it('rejects unknown frame versions', () => {
+    const frames = encodeFrames(randomBytes(200));
+    expect(parseFrame(frames[0]!.replace('QRV1|1|', 'QRV1|9|'))).toBeNull();
+  });
+});

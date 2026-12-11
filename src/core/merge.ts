@@ -12,7 +12,8 @@ import type {
   SettingValue,
   VaultState,
 } from './types';
-import { vvecDominates, vvecMerge } from './vvec';
+import { normalizeState } from './validate';
+import { vvecCovers, vvecDominates, vvecMerge } from './vvec';
 
 export class MergeError extends Error {
   constructor(message: string) {
@@ -39,7 +40,9 @@ function settingVersionHash(setting: SettingValue): string {
 }
 
 function conflictId(scope: string, hashes: string[]): string {
-  return bytesToHex(sha256(canonicalBytes({ scope, hashes: [...hashes].sort() })));
+  // AC-MERGE-004: sha256(itemId + sorted(versionHashes)).
+  const material = new TextEncoder().encode(scope + [...hashes].sort().join(''));
+  return bytesToHex(sha256(material));
 }
 
 interface ItemMerge {
@@ -141,13 +144,21 @@ function mergeSettingVersions(key: string, input: SettingValue[]): SettingMerge 
 }
 
 function mergeDevice(a: Device, b: Device): Device {
-  const newer = a.lastSeen >= b.lastSeen ? a : b;
+  const aTime = Date.parse(a.lastSeen);
+  const bTime = Date.parse(b.lastSeen);
+  let newer: Device;
+  if (aTime !== bTime) newer = aTime > bTime ? a : b;
+  else newer = a.name >= b.name ? a : b;
   return {
     deviceId: a.deviceId,
     name: newer.name,
     lastSeen: newer.lastSeen,
     lastVvec: vvecMerge(a.lastVvec, b.lastVvec),
   };
+}
+
+function cloneJson<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
 }
 
 function assertCompatible(a: VaultState, b: VaultState): void {
@@ -168,7 +179,9 @@ function assertCompatible(a: VaultState, b: VaultState): void {
  * Concurrent item versions are never dropped: they form a first-class Conflict
  * with a deterministic id. Tombstones participate in the same dominance rules.
  */
-export function mergeVaults(a: VaultState, b: VaultState): VaultState {
+export function mergeVaults(left: VaultState, right: VaultState): VaultState {
+  const a = normalizeState(left);
+  const b = normalizeState(right);
   assertCompatible(a, b);
 
   const itemVersions = new Map<string, Item[]>();
@@ -209,14 +222,18 @@ export function mergeVaults(a: VaultState, b: VaultState): VaultState {
   const settingsConflicts: Record<string, SettingConflict> = {};
   for (const [key, versions] of settingVersions) {
     const merged = mergeSettingVersions(key, versions);
-    settings[key] = merged.setting;
+    settings[key] = {
+      value: cloneJson(merged.setting.value),
+      vvec: { ...merged.setting.vvec },
+      updatedAt: merged.setting.updatedAt,
+    };
     if (merged.conflict) settingsConflicts[key] = merged.conflict;
   }
 
   const devices = new Map<string, Device>();
   for (const device of [...a.devices, ...b.devices]) {
     const current = devices.get(device.deviceId);
-    devices.set(device.deviceId, current ? mergeDevice(current, device) : device);
+    devices.set(device.deviceId, current ? mergeDevice(current, device) : { ...device, lastVvec: { ...device.lastVvec } });
   }
 
   return {
@@ -240,4 +257,39 @@ export function mergeVaults(a: VaultState, b: VaultState): VaultState {
 export function mergeMany(states: VaultState[]): VaultState {
   if (states.length === 0) throw new MergeError('mergeMany: no states');
   return states.slice(1).reduce((accumulator, state) => mergeVaults(accumulator, state), states[0]!);
+}
+
+/**
+ * Removes tombstones that every known device has already observed.
+ * A device is considered to have observed a version when its lastVvec covers it.
+ */
+export function collectTombstones(state: VaultState): VaultState {
+  const normalized = normalizeState(state);
+  if (normalized.devices.length === 0) return normalized;
+
+  const removable = new Set<string>();
+  for (const item of normalized.items) {
+    if (item.deletedAt === null) continue;
+    const seenByAll = normalized.devices.every((device) => vvecCovers(device.lastVvec, item.vvec));
+    if (seenByAll) removable.add(item.id);
+  }
+  if (removable.size === 0) return normalized;
+
+  return {
+    ...normalized,
+    items: normalized.items.filter((item) => !removable.has(item.id)),
+    conflicts: normalized.conflicts.filter((conflict) => !removable.has(conflict.itemId)),
+  };
+}
+
+/**
+ * Forgets a device. Its old versions can no longer be distinguished from
+ * already-collected tombstones, so the caller must warn the user.
+ */
+export function forgetDevice(state: VaultState, deviceId: string): VaultState {
+  const normalized = normalizeState(state);
+  return collectTombstones({
+    ...normalized,
+    devices: normalized.devices.filter((device) => device.deviceId !== deviceId),
+  });
 }

@@ -1,0 +1,239 @@
+import { useMemo, useState } from 'react';
+import type { Item } from '../core/types';
+import { ConflictPanel } from './ConflictPanel';
+import { ItemEditor } from './ItemEditor';
+import { SettingsPanel } from './SettingsPanel';
+import { SyncPanel } from './SyncPanel';
+import type { VaultApi } from './useVault';
+
+interface VaultScreenProps {
+  api: VaultApi;
+  onToast(message: string): void;
+}
+
+function matches(item: Item, query: string): boolean {
+  if (!query) return true;
+  const haystack = [item.title, item.fields.username ?? '', item.fields.url ?? '', item.fields.notes ?? '', ...item.tags]
+    .join(' ')
+    .toLowerCase();
+  return haystack.includes(query.toLowerCase());
+}
+
+export function VaultScreen({ api, onToast }: VaultScreenProps) {
+  const state = api.state!;
+  const [query, setQuery] = useState('');
+  const [tag, setTag] = useState('');
+  const [editor, setEditor] = useState<Item | 'new' | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [conflictsOpen, setConflictsOpen] = useState(false);
+  const [trashOpen, setTrashOpen] = useState(false);
+
+  const active = useMemo(() => state.items.filter((item) => item.deletedAt === null), [state.items]);
+  const deleted = useMemo(() => state.items.filter((item) => item.deletedAt !== null), [state.items]);
+  const tags = useMemo(
+    () => [...new Set(active.flatMap((item) => item.tags))].sort((a, b) => a.localeCompare(b)),
+    [active],
+  );
+  const visible = useMemo(
+    () =>
+      active
+        .filter((item) => matches(item, query) && (!tag || item.tags.includes(tag)))
+        .sort((a, b) => a.title.localeCompare(b.title, 'ru')),
+    [active, query, tag],
+  );
+
+  const conflictCount = state.conflicts.length + Object.keys(state.settingsConflicts).length;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand small">
+          <span className="brand-mark" aria-hidden>◆</span>
+          <span>qr-vault</span>
+        </div>
+        <div className="topbar-actions">
+          <button type="button" className="secondary" onClick={() => setSyncOpen(true)}>
+            Синхронизация
+          </button>
+          <button type="button" className="icon" onClick={() => setSettingsOpen(true)} aria-label="Настройки">
+            ⚙
+          </button>
+          <button type="button" className="icon" onClick={api.lock} aria-label="Заблокировать">
+            ⏻
+          </button>
+        </div>
+      </header>
+
+      <main className="content">
+        {conflictCount > 0 && (
+          <button type="button" className="banner warn" onClick={() => setConflictsOpen(true)}>
+            Конфликтов: {conflictCount}. Данные не потеряны — выберите версии.
+          </button>
+        )}
+
+        <div className="search-row">
+          <input
+            className="search"
+            type="search"
+            placeholder="Поиск по названию, логину, URL, заметкам и тегам"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          <button type="button" className="primary" onClick={() => setEditor('new')}>
+            + Запись
+          </button>
+        </div>
+
+        {tags.length > 0 && (
+          <div className="tags">
+            <button type="button" className={tag === '' ? 'chip active' : 'chip'} onClick={() => setTag('')}>
+              Все
+            </button>
+            {tags.map((entry) => (
+              <button
+                key={entry}
+                type="button"
+                className={tag === entry ? 'chip active' : 'chip'}
+                onClick={() => setTag(entry)}
+              >
+                {entry}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {visible.length === 0 ? (
+          <div className="empty">
+            <p>{active.length === 0 ? 'Хранилище пустое.' : 'Ничего не найдено.'}</p>
+            <button type="button" className="primary" onClick={() => setEditor('new')}>
+              Добавить первую запись
+            </button>
+          </div>
+        ) : (
+          <ul className="item-list">
+            {visible.map((item) => (
+              <li key={item.id}>
+                <button type="button" className="item" onClick={() => setEditor(item)}>
+                  <div className="item-main">
+                    <div className="item-title">
+                      {item.title}
+                      {item.conflictId && <span className="badge danger">конфликт</span>}
+                    </div>
+                    <div className="item-sub">
+                      {item.fields.username || item.fields.url || 'без логина'}
+                    </div>
+                    {item.tags.length > 0 && (
+                      <div className="item-tags">
+                        {item.tags.map((entry) => (
+                          <span key={entry} className="tag">
+                            {entry}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <span className="item-type">{item.type}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <footer className="statusbar">
+          <span>Записей: {active.length}</span>
+          <span>Устройство: {api.deviceName}</span>
+          <button type="button" className="link" onClick={() => setTrashOpen(true)}>
+            Корзина ({deleted.length})
+          </button>
+        </footer>
+      </main>
+
+      {editor !== null && (
+        <ItemEditor
+          item={editor === 'new' ? null : editor}
+          onClose={() => setEditor(null)}
+          onToast={onToast}
+          onSave={(input) => {
+            if (editor === 'new') api.addItem(input);
+            else api.updateItem(editor.id, input);
+            onToast('Запись сохранена.');
+          }}
+          onDelete={editor === 'new' ? undefined : () => api.deleteItem(editor.id)}
+        />
+      )}
+
+      {settingsOpen && (
+        <SettingsPanel
+          state={state}
+          deviceName={api.deviceName}
+          onSetSetting={api.setSetting}
+          onChangePassword={async (oldPassword, newPassword) => {
+            await api.changePassword(oldPassword, newPassword);
+          }}
+          onExport={api.exportVault}
+          onExportBackup={api.exportBackup}
+          onImport={api.importVault}
+          onDeleteAll={api.deleteAll}
+          onToast={onToast}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
+
+      {syncOpen && (
+        <SyncPanel
+          makePackage={api.makePackage}
+          applyPackage={api.applyPackage}
+          exportSync={api.exportSync}
+          importSync={api.importSync}
+          onConflicts={() => {
+            setSyncOpen(false);
+            setConflictsOpen(true);
+          }}
+          onClose={() => setSyncOpen(false)}
+        />
+      )}
+
+      {conflictsOpen && (
+        <ConflictPanel
+          state={state}
+          onResolveConflict={api.resolveConflict}
+          onResolveSetting={api.resolveSettingConflict}
+          onClose={() => setConflictsOpen(false)}
+        />
+      )}
+
+      {trashOpen && (
+        <div className="modal-backdrop" onClick={() => setTrashOpen(false)}>
+          <div className="modal" onClick={(event) => event.stopPropagation()}>
+            <div className="modal-head">
+              <h2>Корзина</h2>
+              <button type="button" className="icon" onClick={() => setTrashOpen(false)} aria-label="Закрыть">
+                ✕
+              </button>
+            </div>
+            {deleted.length === 0 ? (
+              <p className="hint">Корзина пуста.</p>
+            ) : (
+              <ul className="item-list">
+                {deleted.map((item) => (
+                  <li key={item.id}>
+                    <div className="item static">
+                      <div className="item-main">
+                        <div className="item-title">{item.title}</div>
+                        <div className="item-sub">удалена</div>
+                      </div>
+                      <button type="button" className="secondary" onClick={() => api.restoreItem(item.id)}>
+                        Восстановить
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

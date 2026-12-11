@@ -1,0 +1,373 @@
+import { createServer as createHttpServer } from 'node:http';
+import { createServer as createHttpsServer } from 'node:https';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
+import { extname, join, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { networkInterfaces } from 'node:os';
+import { createHash, randomBytes } from 'node:crypto';
+import forge from 'node-forge';
+
+const ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+const DIST = join(ROOT, 'dist');
+const DATA = join(ROOT, '.host');
+const HTTPS_PORT = Number(process.env.QRVAULT_HTTPS_PORT ?? 47813);
+const HTTP_PORT = Number(process.env.QRVAULT_HTTP_PORT ?? 47814);
+const DAY = 24 * 60 * 60 * 1000;
+
+if (!existsSync(join(DIST, 'index.html'))) {
+  console.error('dist/index.html не найден. Сначала выполните: npm run build');
+  process.exit(1);
+}
+
+mkdirSync(DATA, { recursive: true });
+
+function lanIps() {
+  const result = [];
+  for (const addresses of Object.values(networkInterfaces())) {
+    for (const address of addresses ?? []) {
+      if (address.family === 'IPv4' && !address.internal) result.push(address.address);
+    }
+  }
+  return [...new Set(result)].sort();
+}
+
+const IPS = lanIps();
+const PRIMARY_IP = IPS[0] ?? '127.0.0.1';
+const HTTPS_ORIGIN = `https://${PRIMARY_IP}:${HTTPS_PORT}`;
+
+function randomSerial() {
+  return randomBytes(16).toString('hex');
+}
+
+function createCa() {
+  const keys = forge.pki.rsa.generateKeyPair(2048);
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = keys.publicKey;
+  cert.serialNumber = randomSerial();
+  cert.validity.notBefore = new Date(Date.now() - DAY);
+  cert.validity.notAfter = new Date(Date.now() + 3650 * DAY);
+  const attrs = [
+    { name: 'commonName', value: 'qr-vault local CA' },
+    { name: 'organizationName', value: 'qr-vault' },
+  ];
+  cert.setSubject(attrs);
+  cert.setIssuer(attrs);
+  cert.setExtensions([
+    { name: 'basicConstraints', cA: true },
+    { name: 'keyUsage', keyCertSign: true, cRLSign: true, digitalSignature: true },
+    { name: 'subjectKeyIdentifier' },
+  ]);
+  cert.sign(keys.privateKey, forge.md.sha256.create());
+  return { cert, key: keys.privateKey };
+}
+
+function expectedSans() {
+  return ['DNS:localhost', 'IP:127.0.0.1', ...IPS.map((ip) => `IP:${ip}`)].sort();
+}
+
+function createLeaf(ca) {
+  const keys = forge.pki.rsa.generateKeyPair(2048);
+  const cert = forge.pki.createCertificate();
+  cert.publicKey = keys.publicKey;
+  cert.serialNumber = randomSerial();
+  cert.validity.notBefore = new Date(Date.now() - DAY);
+  cert.validity.notAfter = new Date(Date.now() + 90 * DAY);
+
+  cert.setSubject([
+    { name: 'commonName', value: 'qr-vault local' },
+    { name: 'organizationName', value: 'qr-vault' },
+  ]);
+  cert.setIssuer(ca.cert.subject.attributes);
+  cert.setExtensions([
+    { name: 'basicConstraints', cA: false },
+    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
+    { name: 'extKeyUsage', serverAuth: true },
+    {
+      name: 'subjectAltName',
+      altNames: [
+        { type: 2, value: 'localhost' },
+        { type: 7, ip: '127.0.0.1' },
+        ...IPS.map((ip) => ({ type: 7, ip })),
+      ],
+    },
+    { name: 'subjectKeyIdentifier' },
+    { name: 'authorityKeyIdentifier', keyIdentifier: true },
+  ]);
+  cert.sign(ca.key, forge.md.sha256.create());
+  return { cert, key: keys.privateKey };
+}
+
+function loadOrCreateTls() {
+  const caKeyPath = join(DATA, 'ca-key.pem');
+  const caCertPath = join(DATA, 'ca-cert.pem');
+  const leafKeyPath = join(DATA, 'leaf-key.pem');
+  const leafCertPath = join(DATA, 'leaf-cert.pem');
+  const leafMetaPath = join(DATA, 'leaf.json');
+
+  let ca;
+  if (existsSync(caKeyPath) && existsSync(caCertPath)) {
+    const cert = forge.pki.certificateFromPem(readFileSync(caCertPath, 'utf8'));
+    const key = forge.pki.privateKeyFromPem(readFileSync(caKeyPath, 'utf8'));
+    if (cert.validity.notAfter.getTime() - Date.now() > 30 * DAY) ca = { cert, key };
+  }
+  if (!ca) {
+    ca = createCa();
+    writeFileSync(caKeyPath, forge.pki.privateKeyToPem(ca.key));
+    writeFileSync(caCertPath, forge.pki.certificateToPem(ca.cert));
+    console.log('Создан новый локальный CA.');
+  }
+
+  let leaf = null;
+  if (existsSync(leafKeyPath) && existsSync(leafCertPath) && existsSync(leafMetaPath)) {
+    try {
+      const meta = JSON.parse(readFileSync(leafMetaPath, 'utf8'));
+      const cert = forge.pki.certificateFromPem(readFileSync(leafCertPath, 'utf8'));
+      const fresh =
+        cert.validity.notAfter.getTime() - Date.now() > 14 * DAY &&
+        JSON.stringify(meta.sans) === JSON.stringify(expectedSans());
+      if (fresh) {
+        leaf = { cert, key: forge.pki.privateKeyFromPem(readFileSync(leafKeyPath, 'utf8')) };
+      }
+    } catch {
+      leaf = null;
+    }
+  }
+  if (!leaf) {
+    leaf = createLeaf(ca);
+    writeFileSync(leafKeyPath, forge.pki.privateKeyToPem(leaf.key));
+    writeFileSync(leafCertPath, forge.pki.certificateToPem(leaf.cert));
+    writeFileSync(leafMetaPath, JSON.stringify({ sans: expectedSans(), notAfter: leaf.cert.validity.notAfter }));
+    console.log('Листовой сертификат перевыпущен для:', IPS.join(', ') || 'localhost');
+  }
+
+  const der = forge.asn1.toDer(forge.pki.certificateToAsn1(ca.cert)).getBytes();
+  const hex = forge.md.sha256.create().update(der).digest().toHex().toUpperCase();
+  const fingerprint = hex.match(/.{2}/g).join(':');
+
+  return {
+    ca,
+    leaf,
+    caPem: forge.pki.certificateToPem(ca.cert),
+    fingerprint,
+  };
+}
+
+const tls = loadOrCreateTls();
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.png': 'image/png',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.wasm': 'application/wasm',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+function inlineScriptHashes() {
+  try {
+    const html = readFileSync(join(DIST, 'index.html'), 'utf8');
+    const hashes = [];
+    const pattern = /<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+    for (const match of html.matchAll(pattern)) {
+      const body = match[1] ?? '';
+      if (!body.trim()) continue;
+      hashes.push(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
+    }
+    return [...new Set(hashes)];
+  } catch {
+    return [];
+  }
+}
+
+const SCRIPT_HASHES = inlineScriptHashes();
+const CSP = [
+  "default-src 'self'",
+  `script-src 'self' 'wasm-unsafe-eval' ${SCRIPT_HASHES.join(' ')}`.trim(),
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self'",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join('; ');
+
+function securityHeaders(res) {
+  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=()');
+}
+
+function send(res, status, type, body) {
+  res.writeHead(status, { 'Content-Type': type });
+  res.end(body);
+}
+
+function serveStatic(req, res) {
+  const url = new URL(req.url ?? '/', 'http://localhost');
+  let pathname;
+  try {
+    pathname = decodeURIComponent(url.pathname);
+  } catch {
+    send(res, 400, 'text/plain; charset=utf-8', 'bad path');
+    return;
+  }
+  if (pathname === '/') pathname = '/index.html';
+
+  const filePath = resolve(join(DIST, pathname));
+  if (!filePath.startsWith(DIST + sep) && filePath !== join(DIST, 'index.html')) {
+    send(res, 403, 'text/plain; charset=utf-8', 'forbidden');
+    return;
+  }
+
+  let target = filePath;
+  if (!existsSync(target) || !statSync(target).isFile()) {
+    if (!extname(pathname)) target = join(DIST, 'index.html');
+    else {
+      send(res, 404, 'text/plain; charset=utf-8', 'not found');
+      return;
+    }
+  }
+
+  try {
+    const body = readFileSync(target);
+    securityHeaders(res);
+    res.writeHead(200, { 'Content-Type': MIME[extname(target)] ?? 'application/octet-stream' });
+    res.end(body);
+  } catch {
+    send(res, 500, 'text/plain; charset=utf-8', 'read error');
+  }
+}
+
+function infoPayload() {
+  return JSON.stringify({
+    name: 'qr-vault',
+    version: 1,
+    ips: IPS,
+    primaryIp: PRIMARY_IP,
+    httpsPort: HTTPS_PORT,
+    httpPort: HTTP_PORT,
+    httpsOrigin: HTTPS_ORIGIN,
+    caFingerprint: tls.fingerprint,
+    caFingerprintShort: tls.fingerprint.replaceAll(':', '').slice(0, 16),
+  });
+}
+
+function installPage() {
+  const installUrl = `http://${PRIMARY_IP}:${HTTP_PORT}/ca.crt`;
+  return `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Установка qr-vault</title>
+<style>
+:root{color-scheme:dark}body{margin:0;background:#0f1115;color:#e7e9ee;font:16px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.55}
+main{max-width:560px;margin:0 auto;padding:28px}
+h1{font-size:26px;margin:0 0 6px}.muted{color:#9aa3b2}.card{background:#171a21;border:1px solid #262b36;border-radius:16px;padding:20px;margin:18px 0}
+code,.mono{font-family:ui-monospace,Consolas,monospace;font-size:13px;word-break:break-all}
+a.button,button{display:inline-block;background:#5b8cff;color:#fff;text-decoration:none;border:0;border-radius:10px;padding:11px 16px;font-size:15px;font-weight:600}
+ol{padding-left:20px}li{margin:8px 0}.fp{background:#0b0d12;border:1px solid #262b36;border-radius:10px;padding:10px;margin-top:10px}
+.warn{background:#2a2213;border:1px solid #5c4a1f;border-radius:10px;padding:12px;color:#f0d9a8}
+</style></head>
+<body><main>
+<h1>qr-vault на телефон</h1>
+<p class="muted">Одноразовая установка с компьютера. Интернет не нужен.</p>
+<div class="card">
+  <b>Отпечаток CA</b>
+  <div class="fp mono">${tls.fingerprint}</div>
+  <p class="muted">Сверьте его с отпечатком на экране компьютера. Если не совпадает — не продолжайте.</p>
+</div>
+<div class="card">
+  <b>1. Установите сертификат</b>
+  <p><a class="button" href="${installUrl}">Скачать сертификат CA</a></p>
+  <ol>
+    <li>Откройте «Настройки» → «Безопасность» → «Шифрование и учётные данные».</li>
+    <li>«Установить сертификат» → «Сертификат CA».</li>
+    <li>Выберите скачанный файл. Android предупредит о monitoring — это локальный CA.</li>
+  </ol>
+</div>
+<div class="card">
+  <b>2. Откройте приложение</b>
+  <p><a class="button" href="${HTTPS_ORIGIN}/">Открыть qr-vault</a></p>
+  <p class="muted">После загрузки: меню браузера → «Добавить на главный экран».</p>
+</div>
+<div class="card">
+  <b>3. Проверьте офлайн</b>
+  <p class="muted">Включите авиарежим и откройте иконку qr-vault. Приложение должно запуститься.</p>
+</div>
+<p class="warn">Если сертификат не установить, браузер не даст камеру и service worker, и офлайн-режим не заработает.</p>
+</main></body></html>`;
+}
+
+function requestHandler(kind) {
+  return (req, res) => {
+    const url = new URL(req.url ?? '/', 'http://localhost');
+
+    if (url.pathname === '/api/info') {
+      res.writeHead(200, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Access-Control-Allow-Origin': HTTPS_ORIGIN,
+      });
+      res.end(infoPayload());
+      return;
+    }
+
+    if (kind === 'http') {
+      if (url.pathname === '/ca.crt' || url.pathname === '/ca.pem') {
+        res.writeHead(200, {
+          'Content-Type': 'application/x-x509-ca-cert',
+          'Content-Disposition': 'attachment; filename="qr-vault-ca.crt"',
+          'Cache-Control': 'no-store',
+        });
+        res.end(tls.caPem);
+        return;
+      }
+      if (url.pathname === '/install') {
+        securityHeaders(res);
+        send(res, 200, 'text/html; charset=utf-8', installPage());
+        return;
+      }
+    }
+
+    serveStatic(req, res);
+  };
+}
+
+const httpServer = createHttpServer(requestHandler('http'));
+const httpsServer = createHttpsServer(
+  {
+    key: forge.pki.privateKeyToPem(tls.leaf.key),
+    cert: forge.pki.certificateToPem(tls.leaf.cert),
+  },
+  requestHandler('https'),
+);
+
+function fail(error) {
+  if (error?.code === 'EADDRINUSE') {
+    console.error(`Порт занят: ${error.port}. Освободите его и запустите снова.`);
+  } else {
+    console.error(error);
+  }
+  process.exit(1);
+}
+
+httpServer.on('error', fail);
+httpsServer.on('error', fail);
+
+httpServer.listen(HTTP_PORT, '0.0.0.0', () => {
+  console.log(`HTTP bootstrap: http://${PRIMARY_IP}:${HTTP_PORT}/install`);
+  console.log(`Desktop (localhost): http://localhost:${HTTP_PORT}/`);
+});
+
+httpsServer.listen(HTTPS_PORT, '0.0.0.0', () => {
+  console.log(`HTTPS app: ${HTTPS_ORIGIN}/`);
+  console.log(`CA fingerprint: ${tls.fingerprint}`);
+  if (IPS.length === 0) console.warn('LAN IPv4 не найден: телефон не сможет подключиться.');
+});

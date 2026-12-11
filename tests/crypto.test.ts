@@ -50,7 +50,7 @@ async function expectVaultError(promise: Promise<unknown>, code: string): Promis
 describe('vault crypto', () => {
   it('round-trips state with the correct password', async () => {
     const state = sampleState();
-    const blob = await createVault(PASSWORD, state, { kdf: TEST_KDF });
+    const blob = await createVault(PASSWORD, state, { kdf: TEST_KDF, allowInsecureKdf: true });
 
     const unlocked = await unlockVault(PASSWORD, blob);
     expect(canonicalize(unlocked)).toBe(canonicalize(state));
@@ -58,18 +58,18 @@ describe('vault crypto', () => {
 
   it('exposes keyId before KDF', async () => {
     const state = sampleState();
-    const blob = await createVault(PASSWORD, state, { kdf: TEST_KDF });
+    const blob = await createVault(PASSWORD, state, { kdf: TEST_KDF, allowInsecureKdf: true });
     const parsed = readVaultHeader(blob);
     expect(parsed.header.keyId).toBe(state.keyId);
   });
 
   it('rejects a wrong password', async () => {
-    const blob = await createVault(PASSWORD, sampleState(), { kdf: TEST_KDF });
+    const blob = await createVault(PASSWORD, sampleState(), { kdf: TEST_KDF, allowInsecureKdf: true });
     await expectVaultError(unlockVault('wrong password', blob), 'bad_password');
   });
 
   it('does not store plaintext secrets', async () => {
-    const blob = await createVault(PASSWORD, sampleState(), { kdf: TEST_KDF });
+    const blob = await createVault(PASSWORD, sampleState(), { kdf: TEST_KDF, allowInsecureKdf: true });
     expect(indexOfBytes(blob, utf8(SECRET))).toBe(-1);
     expect(indexOfBytes(blob, utf8('user@example.com'))).toBe(-1);
     expect(indexOfBytes(blob, utf8('Example'))).toBe(-1);
@@ -77,8 +77,8 @@ describe('vault crypto', () => {
 
   it('keeps DEK and keyId when the password changes', async () => {
     const state = sampleState();
-    const blob = await createVault(PASSWORD, state, { kdf: TEST_KDF });
-    const rotated = await changePassword(blob, PASSWORD, 'new master password', { kdf: TEST_KDF });
+    const blob = await createVault(PASSWORD, state, { kdf: TEST_KDF, allowInsecureKdf: true });
+    const rotated = await changePassword(blob, PASSWORD, 'new master password', { kdf: TEST_KDF, allowInsecureKdf: true });
 
     expect(readVaultHeader(rotated).header.keyId).toBe(state.keyId);
     await expectVaultError(unlockVault(PASSWORD, rotated), 'bad_password');
@@ -88,14 +88,14 @@ describe('vault crypto', () => {
   });
 
   it('rejects an unknown format version before KDF', async () => {
-    const blob = await createVault(PASSWORD, sampleState(), { kdf: TEST_KDF });
+    const blob = await createVault(PASSWORD, sampleState(), { kdf: TEST_KDF, allowInsecureKdf: true });
     const tampered = blob.slice();
     tampered[4] = 3;
     await expectVaultError(unlockVault(PASSWORD, tampered), 'unsupported_version');
   });
 
   it('rejects a tampered header', async () => {
-    const blob = await createVault(PASSWORD, sampleState(), { kdf: TEST_KDF });
+    const blob = await createVault(PASSWORD, sampleState(), { kdf: TEST_KDF, allowInsecureKdf: true });
     const tampered = blob.slice();
     tampered[12] = tampered[12]! ^ 0xff;
 

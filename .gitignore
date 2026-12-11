@@ -9,6 +9,9 @@ build/
 target/
 *.tsbuildinfo
 
+# local host data (CA, leaf certs)
+.host/
+
 # environment / secrets
 .env
 .env.*

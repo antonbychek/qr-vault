@@ -1,0 +1,190 @@
+import { useRef, useState } from 'react';
+import { passwordStrength } from './password';
+import { messageForError } from './useVault';
+
+interface LockScreenProps {
+  mode: 'setup' | 'locked' | 'recovery';
+  onCreate(password: string): Promise<void>;
+  onUnlock(password: string): Promise<void>;
+  onImport(file: File, password: string): Promise<void>;
+}
+
+export function LockScreen({ mode, onCreate, onUnlock, onImport }: LockScreenProps) {
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importMode, setImportMode] = useState(false);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const strength = passwordStrength(password);
+  const isSetup = mode === 'setup' && !importMode;
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setError(null);
+
+    if (isSetup) {
+      if (password !== confirmPassword) {
+        setError('Пароли не совпадают.');
+        return;
+      }
+      if (password.length < 12) {
+        setError('Минимум 12 символов.');
+        return;
+      }
+    } else if (password.length === 0) {
+      setError('Введите мастер-пароль.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      if (importMode) {
+        if (!importFile) throw new Error('Выберите файл vault.');
+        await onImport(importFile, password);
+      } else if (isSetup) {
+        await onCreate(password);
+      } else {
+        await onUnlock(password);
+      }
+      setPassword('');
+      setConfirmPassword('');
+    } catch (cause) {
+      setError(messageForError(cause));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="shell">
+      <section className="card">
+        <div className="brand">
+          <span className="brand-mark" aria-hidden>◆</span>
+          <div>
+            <h1>qr-vault</h1>
+            <p className="subtitle">Локальный менеджер паролей</p>
+          </div>
+        </div>
+
+        {mode === 'recovery' && !importMode && (
+          <div className="notice warn">
+            Хранилище не найдено, но приложение уже использовалось. Возможно, браузер
+            очистил данные. Восстановите vault из файла — новый пустой vault не создаётся
+            автоматически.
+          </div>
+        )}
+
+        <form onSubmit={submit} className="stack">
+          <label className="field">
+            <span>Мастер-пароль</span>
+            <input
+              type="password"
+              autoFocus
+              autoComplete={isSetup ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={isSetup ? 'Минимум 12 символов' : 'Введите пароль'}
+            />
+          </label>
+
+          {isSetup && (
+            <>
+              <div className="strength" data-score={strength.score}>
+                <div className="strength-bar">
+                  {[0, 1, 2, 3].map((index) => (
+                    <span key={index} className={index < strength.score ? 'on' : ''} />
+                  ))}
+                </div>
+                <div className="strength-label">
+                  <b>{strength.label}</b>
+                  <span>{strength.hint}</span>
+                </div>
+              </div>
+
+              <label className="field">
+                <span>Повторите пароль</span>
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  placeholder="Ещё раз"
+                />
+              </label>
+
+              <div className="notice">
+                Пароль не хранится и не восстанавливается. Если его потерять, данные
+                можно будет открыть только из экспортированного файла с тем же паролем.
+              </div>
+            </>
+          )}
+
+          {importMode && (
+            <div className="stack tight">
+              <input
+                ref={fileRef}
+                type="file"
+                accept=".qrv,application/octet-stream"
+                onChange={(event) => setImportFile(event.target.files?.[0] ?? null)}
+              />
+              <p className="hint">
+                {importFile ? `Выбран: ${importFile.name}` : 'Выберите файл vault.qrv'}
+              </p>
+            </div>
+          )}
+
+          {error && <div className="notice error">{error}</div>}
+
+          <button className="primary" type="submit" disabled={busy}>
+            {busy
+              ? 'Подождите…'
+              : importMode
+                ? 'Импортировать vault'
+                : isSetup
+                  ? 'Создать хранилище'
+                  : 'Открыть'}
+          </button>
+        </form>
+
+        <div className="actions-row">
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setImportMode((value) => !value);
+              setError(null);
+            }}
+          >
+            {importMode ? 'Назад ко входу' : 'Импортировать vault из файла'}
+          </button>
+          {mode === 'recovery' && (
+            <button
+              type="button"
+              className="link danger"
+              onClick={() => {
+                if (password.length < 12) {
+                  setError('Сначала введите новый мастер-пароль (минимум 12 символов).');
+                  return;
+                }
+                if (!confirm('Создать новое пустое хранилище? Старые данные не восстановятся.')) {
+                  return;
+                }
+                setImportMode(false);
+                setBusy(true);
+                setError(null);
+                void onCreate(password)
+                  .catch((cause) => setError(messageForError(cause)))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Создать новое
+            </button>
+          )}
+        </div>
+      </section>
+    </main>
+  );
+}

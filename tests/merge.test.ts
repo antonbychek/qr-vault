@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalize } from '../src/core/canonical';
 import { formatHlc } from '../src/core/hlc';
-import { itemVersionHash, mergeVaults } from '../src/core/merge';
+import { collectTombstones, forgetDevice, itemVersionHash, mergeVaults } from '../src/core/merge';
 import type { Item, SettingValue, VaultState, VVec } from '../src/core/types';
 
 const VAULT_ID = '11111111-1111-4111-8111-111111111111';
@@ -159,6 +159,34 @@ describe('merge', () => {
     const c = { ...baseState(), keyId: 'other' };
     expect(() => mergeVaults(a, c)).toThrow(/keyId/);
   });
+
+  it('merges devices deterministically when lastSeen is equal', () => {
+    const a = baseState();
+    a.devices = [{ deviceId: 'd1', name: 'Alpha', lastSeen: '2026-01-01T00:00:00.000Z', lastVvec: { d1: 1 } }];
+    const b = baseState();
+    b.devices = [{ deviceId: 'd1', name: 'Beta', lastSeen: '2026-01-01T00:00:00.000Z', lastVvec: { d1: 2 } }];
+
+    expect(canonicalize(mergeVaults(a, b))).toBe(canonicalize(mergeVaults(b, a)));
+    expect(mergeVaults(a, b).devices[0]!.name).toBe('Beta');
+    expect(mergeVaults(a, b).devices[0]!.lastVvec).toEqual({ d1: 2 });
+  });
+
+  it('collects tombstones only after every known device has seen them', () => {
+    const state = baseState();
+    state.items = [makeItem('i1', { d1: 1 }, 'gone', 100, true)];
+    state.devices = [
+      { deviceId: 'd1', name: 'A', lastSeen: '2026-01-01T00:00:00.000Z', lastVvec: { d1: 1 } },
+      { deviceId: 'd2', name: 'B', lastSeen: '2026-01-01T00:00:00.000Z', lastVvec: {} },
+    ];
+
+    expect(collectTombstones(state).items).toHaveLength(1);
+    state.devices[1]!.lastVvec = { d1: 1 };
+    expect(collectTombstones(state).items).toHaveLength(0);
+
+    const forgotten = forgetDevice(state, 'd1');
+    expect(forgotten.items).toHaveLength(0);
+    expect(forgotten.devices).toHaveLength(1);
+  });
 });
 
 function mulberry32(seed: number): () => number {
@@ -192,9 +220,38 @@ function randomStates(seed: number): { a: VaultState; b: VaultState; c: VaultSta
   }
 
   const states = [baseState(), baseState(), baseState()];
-  for (const item of pool) {
-    states[Math.floor(rng() * 3)]!.items.push(item);
+  for (const state of states) {
+    state.devices = DEVICES.map((deviceId) => ({
+      deviceId,
+      name: `device ${deviceId}`,
+      lastSeen: '2026-01-01T00:00:00.000Z',
+      lastVvec: {},
+    }));
+    state.settings.autolock = {
+      value: 5 + Math.floor(rng() * 20),
+      vvec: { [DEVICES[Math.floor(rng() * DEVICES.length)]!]: 1 },
+      updatedAt: formatHlc({ ms: 1000 + Math.floor(rng() * 50), counter: 0, deviceId: 'dev-a' }),
+    };
   }
+
+  // Each state may contain at most one version of an item id.
+  const byId = new Map<string, Item[]>();
+  for (const item of pool) {
+    const bucket = byId.get(item.id) ?? [];
+    bucket.push(item);
+    byId.set(item.id, bucket);
+  }
+  for (const versions of byId.values()) {
+    const order = [0, 1, 2];
+    for (let i = order.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rng() * (i + 1));
+      [order[i], order[j]] = [order[j]!, order[i]!];
+    }
+    versions.forEach((item, index) => {
+      if (rng() < 0.85) states[order[index % order.length]!]!.items.push(item);
+    });
+  }
+
   return { a: states[0]!, b: states[1]!, c: states[2]! };
 }
 
