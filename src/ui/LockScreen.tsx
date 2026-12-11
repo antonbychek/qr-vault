@@ -71,6 +71,18 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
           </div>
         </div>
 
+        {mode === 'setup' && !importMode && (
+          <div className="notice">
+            <b>Это новый адрес — здесь своё пустое хранилище.</b> Данные хранятся
+            отдельно для каждого адреса (origin). Если вы уже наполняли vault через{' '}
+            <span className="mono">npm run dev</span> (обычно{' '}
+            <span className="mono">http://localhost:5173</span>) или на другом
+            устройстве, откройте его там, экспортируйте{' '}
+            <span className="mono">vault.qrv</span> и импортируйте здесь. Пароли не
+            пропали — они в другом origin.
+          </div>
+        )}
+
         {mode === 'recovery' && !importMode && (
           <div className="notice warn">
             {startupError ??
@@ -214,6 +226,10 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
             </button>
           )}
         </div>
+
+        <p className="hint origin-hint">
+          Адрес: <span className="mono">{window.location.origin}</span>
+        </p>
       </section>
     </main>
   );

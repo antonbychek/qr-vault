@@ -58,6 +58,13 @@ export default function App() {
 
   return (
     <>
+      {import.meta.env.DEV && (
+        <div className="dev-banner">
+          Режим разработки Vite (`localhost:5173`). Это отдельное хранилище: данные
+          не появятся в приложении на `localhost:47814` / `https://&lt;IP&gt;:47813`.
+          Для реального использования запускайте `start.cmd`.
+        </div>
+      )}
       {api.status === 'unlocked' && api.state ? (
         <VaultScreen api={api} onToast={setToast} />
       ) : (

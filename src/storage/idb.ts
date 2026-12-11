@@ -1,3 +1,5 @@
+import { randomUuid } from '../core/ids';
+
 const DB_NAME = 'qr-vault';
 const DB_VERSION = 1;
 const STORE = 'kv';
@@ -132,7 +134,7 @@ export async function markInstalled(): Promise<void> {
 export async function getDeviceId(): Promise<string> {
   const existing = await get<string>(STORAGE_KEYS.deviceId);
   if (existing) return existing;
-  const id = crypto.randomUUID();
+  const id = randomUuid();
   await set(STORAGE_KEYS.deviceId, id);
   return id;
 }
@@ -141,7 +143,7 @@ export async function getDeviceName(): Promise<string> {
   const existing = await get<string>(STORAGE_KEYS.deviceName);
   if (existing) return existing;
   const platform = navigator.userAgent.includes('Android') ? 'Android' : 'Desktop';
-  const name = `${platform} ${crypto.randomUUID().slice(0, 4)}`;
+  const name = `${platform} ${randomUuid().slice(0, 4)}`;
   await set(STORAGE_KEYS.deviceName, name);
   return name;
 }

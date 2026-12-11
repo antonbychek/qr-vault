@@ -11,6 +11,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Never silently move to 5174: a different port is a different origin and
+    // therefore a different IndexedDB vault.
+    strictPort: true,
     proxy: {
       '/api': {
         target: 'https://localhost:47813',

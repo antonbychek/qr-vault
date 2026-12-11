@@ -243,7 +243,15 @@ export function SettingsPanel({
                 <dt>Версия</dt>
                 <dd>{APP_VERSION}</dd>
               </div>
+              <div>
+                <dt>Адрес</dt>
+                <dd className="mono">{window.location.origin}</dd>
+              </div>
             </dl>
+            <p className="hint">
+              Хранилище привязано к адресу. При смене IP или порта откройте vault в
+              старом адресе, экспортируйте `vault.qrv` и импортируйте в новом.
+            </p>
           </section>
 
           <section className="settings-block danger-zone">
