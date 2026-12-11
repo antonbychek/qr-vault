@@ -24,6 +24,7 @@ export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
     let lastText = '';
     let lastAt = 0;
     let lastDecode = 0;
+    let wakeLock: { release(): Promise<void> } | null = null;
 
     const tick = (): void => {
       if (!running) return;
@@ -42,8 +43,9 @@ export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
         const width = video.videoWidth;
         const height = video.videoHeight;
         if (width && height) {
-          // Downscale: jsQR is much faster on ~720px than on a 1080p frame.
-          const scale = Math.min(1, 720 / Math.max(width, height));
+          // Downscale: jsQR is much faster on ~800px than on a 1080p frame,
+          // while still giving dense QR codes enough pixels per module.
+          const scale = Math.min(1, 800 / Math.max(width, height));
           const targetWidth = Math.max(1, Math.round(width * scale));
           const targetHeight = Math.max(1, Math.round(height * scale));
           if (canvas.width !== targetWidth) canvas.width = targetWidth;
@@ -84,6 +86,29 @@ export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
           stream.getTracks().forEach((track) => track.stop());
           return;
         }
+
+        const track = stream.getVideoTracks()[0];
+        if (track) {
+          try {
+            await track.applyConstraints({
+              advanced: [{ focusMode: 'continuous' } as unknown as MediaTrackConstraintSet],
+            });
+          } catch {
+            // Not every camera supports explicit focus control.
+          }
+        }
+
+        try {
+          const wakeLockApi = (
+            navigator as unknown as {
+              wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> };
+            }
+          ).wakeLock;
+          if (wakeLockApi) wakeLock = await wakeLockApi.request('screen');
+        } catch {
+          // Wake lock is best effort; scanning still works without it.
+        }
+
         const video = videoRef.current;
         if (video) {
           video.srcObject = stream;
@@ -105,6 +130,7 @@ export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
       running = false;
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((track) => track.stop());
+      void wakeLock?.release();
       if (videoRef.current) videoRef.current.srcObject = null;
     };
   }, [active]);

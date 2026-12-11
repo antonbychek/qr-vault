@@ -4,6 +4,7 @@ import { gunzipSync, gzipSync } from 'fflate';
 import { canonicalBytes, canonicalize } from '../core/canonical';
 import { LIMITS, assertLimit } from '../core/limits';
 import type { VaultState } from '../core/types';
+import { vvecCovers } from '../core/vvec';
 import { open, seal } from '../crypto/aead';
 import { fromBase64, fromUtf8, toBase64 } from '../crypto/encoding';
 import { randomBytes } from '../crypto/random';
@@ -41,13 +42,37 @@ function aadFor(envelope: Omit<SyncEnvelope, 'nonce' | 'payload'>): Uint8Array {
   return canonicalBytes(envelope);
 }
 
+export interface BuildSyncOptions {
+  /** If set, send only items/settings this device has not seen yet. */
+  peerDeviceId?: string;
+}
+
+function changedSince(state: VaultState, since: Record<string, number>): VaultState {
+  const items = state.items.filter((item) => !vvecCovers(since, item.vvec));
+  const itemIds = new Set(items.map((item) => item.id));
+  const conflicts = state.conflicts.filter((conflict) => itemIds.has(conflict.itemId));
+  const settings = Object.fromEntries(
+    Object.entries(state.settings).filter(([, setting]) => !vvecCovers(since, setting.vvec)),
+  );
+  const settingsConflicts = Object.fromEntries(
+    Object.entries(state.settingsConflicts).filter(([key]) => key in settings),
+  );
+  return { ...state, items, conflicts, settings, settingsConflicts };
+}
+
 export function buildSyncPackage(
   state: VaultState,
   dek: Uint8Array,
   deviceId: string,
   hlc: string,
+  options: BuildSyncOptions = {},
 ): { bytes: Uint8Array; fingerprint: string } {
-  const compressed = gzipSync(canonicalBytes(state));
+  const peer = options.peerDeviceId
+    ? state.devices.find((device) => device.deviceId === options.peerDeviceId)
+    : undefined;
+  const outgoing = peer ? changedSince(state, peer.lastVvec) : state;
+
+  const compressed = gzipSync(canonicalBytes(outgoing));
   assertLimit('maxSyncBody', compressed.length);
 
   const base: Omit<SyncEnvelope, 'nonce' | 'payload'> = {

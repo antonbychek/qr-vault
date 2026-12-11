@@ -11,21 +11,33 @@ const SPEEDS = [1, 2, 3, 5];
 export function QrView({ frames, fps = 2 }: QrViewProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(true);
+  const [playing, setPlaying] = useState(false);
   const [manual, setManual] = useState(false);
   const [speed, setSpeed] = useState(fps);
 
   useEffect(() => {
     setIndex(0);
+    setPlaying(false);
   }, [frames]);
 
   useEffect(() => {
     if (!canvasRef.current || frames.length === 0) return;
     void QRCode.toCanvas(canvasRef.current, frames[index % frames.length]!, {
-      width: 320,
-      margin: 1,
+      // Render larger than the CSS size: dense QR codes are much easier for
+      // a phone camera when every module has more pixels.
+      width: 768,
+      // A camera needs the standard 4-module quiet zone around the code.
+      margin: 4,
       errorCorrectionLevel: 'M',
       color: { dark: '#0b0d12', light: '#ffffff' },
+    }).then(() => {
+      // qrcode writes inline width/height styles that override our responsive
+      // CSS. Drop them so the canvas scales to the available space.
+      const canvas = canvasRef.current;
+      if (canvas) {
+        canvas.style.removeProperty('width');
+        canvas.style.removeProperty('height');
+      }
     });
   }, [frames, index]);
 
@@ -54,6 +66,7 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
         <span>
           Кадр {Math.min(index + 1, total)} / {total}
         </span>
+        {!playing && !manual && multi && <span className="badge">на паузе</span>}
       </div>
 
       {multi && (
@@ -63,7 +76,7 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
             className={manual ? 'seg active' : 'seg'}
             onClick={() => {
               setManual((value) => !value);
-              setPlaying(true);
+              setPlaying(false);
             }}
           >
             {manual ? 'Ручной режим' : 'Авто'}
@@ -88,8 +101,28 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
             </>
           ) : (
             <>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => {
+                  setIndex(0);
+                  setPlaying(true);
+                }}
+              >
+                ▶ Начать показ
+              </button>
               <button type="button" className="secondary" onClick={() => setPlaying((value) => !value)}>
                 {playing ? 'Пауза' : 'Продолжить'}
+              </button>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  setIndex(0);
+                  setPlaying(false);
+                }}
+              >
+                Сначала
               </button>
               <label className="speed">
                 Скорость
@@ -110,7 +143,7 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
         <p className="hint">
           {manual
             ? 'Нажимайте «Следующий», когда телефон сообщит о новом кадре. Самый надёжный режим для большого количества кадров.'
-            : 'Если телефон не успевает — уменьшите скорость или включите ручной режим.'}
+            : 'Наведите телефон, затем нажмите «Начать показ». Если телефон не успевает — 1 кадр/с или ручной режим.'}
         </p>
       )}
     </div>

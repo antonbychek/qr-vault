@@ -292,9 +292,25 @@ export function SyncPanel({
                     </span>
                   </div>
                 )}
+                {(progress?.done ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      collectorRef.current.reset();
+                      appliedRef.current = false;
+                      setProgress({ done: 0, total: 0 });
+                      setError(null);
+                      setResult(null);
+                    }}
+                  >
+                    Сбросить прогресс и начать заново
+                  </button>
+                )}
                 <p className="hint">
-                  Понимает и пакет изменений, и полное хранилище. Камера работает только
-                  по HTTPS или на localhost.
+                  Если прогресс застрял — нажмите «Сбросить», на компьютере «Сначала»,
+                  затем снова «Начать показ». Держите телефон так, чтобы QR занимал
+                  половину кадра. Камера работает только по HTTPS или на localhost.
                 </p>
               </>
             )}

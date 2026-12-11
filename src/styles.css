@@ -824,7 +824,8 @@ button.link.danger {
 }
 
 .qr-canvas-wrap canvas {
-  width: min(320px, 70vw);
+  width: 600px;
+  max-width: 86vw;
   height: auto;
   image-rendering: pixelated;
 }

@@ -40,11 +40,14 @@ function fingerprint(bytes: Uint8Array): string {
   return bytesToHex(sha256(bytes)).slice(0, 16);
 }
 
-export function encodeFrames(bytes: Uint8Array): string[] {
+export function encodeFrames(
+  bytes: Uint8Array,
+  chunkChars = FRAME_CHUNK_CHARS,
+): string[] {
   const base64 = toBase64(bytes);
   const chunks: string[] = [];
-  for (let offset = 0; offset < base64.length; offset += FRAME_CHUNK_CHARS) {
-    chunks.push(base64.slice(offset, offset + FRAME_CHUNK_CHARS));
+  for (let offset = 0; offset < base64.length; offset += chunkChars) {
+    chunks.push(base64.slice(offset, offset + chunkChars));
   }
   if (chunks.length === 0) chunks.push('');
   if (chunks.length > MAX_FRAMES) {
@@ -128,9 +131,12 @@ export function createFrameCollector(): FrameCollector {
       if (!frame) {
         return { status: 'error', progress: chunks.size, total, error: 'битый или чужой кадр' };
       }
-      if (syncId === null) {
+      if (syncId === null || (frame.syncId !== syncId && chunks.size === 0)) {
+        // A new package can replace an empty collector (e.g. the desktop
+        // regenerated the QR before the phone caught anything).
         syncId = frame.syncId;
         total = frame.total;
+        chunks.clear();
       } else if (frame.syncId !== syncId) {
         return { status: 'error', progress: chunks.size, total, error: 'сканируется другой пакет' };
       } else if (frame.total !== total) {

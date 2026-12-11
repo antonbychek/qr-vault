@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { VaultState } from '../core/types';
+import { APP_VERSION } from '../version';
 import type { ImportMode } from './useVault';
 import { messageForError } from './useVault';
 
@@ -37,6 +38,22 @@ export function SettingsPanel({
   const [importMode, setImportMode] = useState<ImportMode>('merge');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [persisted, setPersisted] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void navigator.storage
+      ?.persisted?.()
+      .then((value) => {
+        if (alive) setPersisted(value);
+      })
+      .catch(() => {
+        if (alive) setPersisted(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   async function run(action: () => Promise<void>): Promise<void> {
     setBusy(true);
@@ -139,6 +156,25 @@ export function SettingsPanel({
                 Скачать резервную копию
               </button>
             </div>
+            <p className="hint">
+              Постоянное хранилище:{' '}
+              {persisted === null ? 'проверяем…' : persisted ? 'включено' : 'не гарантировано'}
+            </p>
+            {persisted === false && (
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  void navigator.storage?.persist?.().then((value) => setPersisted(value));
+                }}
+              >
+                Запросить постоянное хранилище
+              </button>
+            )}
+            <p className="hint">
+              Android может выгрузить PWA при нехватке памяти. Данные в IndexedDB при
+              этом обычно сохраняются, но надёжнее периодически делать экспорт.
+            </p>
 
             <h4>Импорт vault.qrv</h4>
             <div className="stack tight">
@@ -202,6 +238,10 @@ export function SettingsPanel({
               <div>
                 <dt>Vault ID</dt>
                 <dd className="mono">{state.vaultId.slice(0, 8)}</dd>
+              </div>
+              <div>
+                <dt>Версия</dt>
+                <dd>{APP_VERSION}</dd>
               </div>
             </dl>
           </section>

@@ -190,6 +190,7 @@ export function useVault(): VaultApi {
       setState(session.state);
       setStatus('unlocked');
       setError(null);
+      void navigator.storage?.persist?.();
     },
     [],
   );
@@ -325,8 +326,14 @@ export function useVault(): VaultApi {
     const session = sessionRef.current;
     if (!session || !state) throw new Error('Хранилище заблокировано.');
     const hlc = formatHlc(nextHlc(null, deviceId));
-    return buildSyncPackage(state, session.dek, deviceId, hlc);
-  }, [state, deviceId]);
+    const current = touchDevice(state, deviceId, deviceName);
+    const peer = current.devices
+      .filter((device) => device.deviceId !== deviceId)
+      .sort((left, right) => Date.parse(right.lastSeen) - Date.parse(left.lastSeen))[0];
+    return buildSyncPackage(current, session.dek, deviceId, hlc, {
+      peerDeviceId: peer?.deviceId,
+    });
+  }, [state, deviceId, deviceName]);
 
   /** The encrypted vault file itself, for onboarding a new device via QR. */
   const makeVaultPackage = useCallback(async (): Promise<{ bytes: Uint8Array; fingerprint: string }> => {

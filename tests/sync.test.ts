@@ -48,6 +48,36 @@ describe('sync package', () => {
       SyncKeyMismatchError,
     );
   });
+
+  it('sends only changes when the peer vector is known', () => {
+    const state = sampleState();
+    const base = state.items[0]!;
+    state.items.push({
+      ...base,
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      title: 'Changed later',
+      vvec: { 'dev-a': 2 },
+    });
+    state.devices = [
+      {
+        deviceId: 'dev-a',
+        name: 'A',
+        lastSeen: '2026-01-01T00:00:00.000Z',
+        lastVvec: { 'dev-a': 2 },
+      },
+      {
+        deviceId: 'dev-b',
+        name: 'B',
+        lastSeen: '2026-01-01T00:00:00.000Z',
+        lastVvec: { 'dev-a': 1 },
+      },
+    ];
+
+    const pkg = buildSyncPackage(state, dek, 'dev-a', hlc, { peerDeviceId: 'dev-b' });
+    const opened = openSyncPackage(dek, pkg.bytes);
+    expect(opened.state.items).toHaveLength(1);
+    expect(opened.state.items[0]!.title).toBe('Changed later');
+  });
 });
 
 describe('QR frames', () => {
