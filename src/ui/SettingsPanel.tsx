@@ -35,7 +35,7 @@ export function SettingsPanel({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [importFile, setImportFile] = useState<File | null>(null);
   const [importPassword, setImportPassword] = useState('');
-  const [importMode, setImportMode] = useState<ImportMode>('merge');
+  const [importMode, setImportMode] = useState<ImportMode>('replace');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
@@ -190,8 +190,8 @@ export function SettingsPanel({
                 onChange={(event) => setImportPassword(event.target.value)}
               />
               <select value={importMode} onChange={(event) => setImportMode(event.target.value as ImportMode)}>
-                <option value="merge">Слить с текущим (рекомендуется)</option>
-                <option value="replace">Заменить текущее</option>
+                <option value="replace">Заменить текущее (vault с другого адреса/устройства)</option>
+                <option value="merge">Слить (только копии одного и того же vault)</option>
               </select>
               <button
                 type="button"
@@ -210,8 +210,10 @@ export function SettingsPanel({
                 Импортировать
               </button>
               <p className="hint">
-                Перед импортом автоматически создаётся резервная копия. «Заменить» нельзя
-                отменить — используйте осознанно.
+                «Слить» работает только для копий одного и того же vault (одинаковый
+                keyId). Vault, созданный отдельно в другом origin/на другом устройстве,
+                так не сольётся — используйте «Заменить». Перед импортом автоматически
+                создаётся резервная копия.
               </p>
             </div>
           </section>
