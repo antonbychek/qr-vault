@@ -307,6 +307,20 @@ export function useVault(): VaultApi {
 
   const importVaultBytes = useCallback(
     async (bytes: Uint8Array, password: string, mode: ImportMode): Promise<void> => {
+      if (bytes.length > 0 && bytes[0] === 0x7b) {
+        try {
+          const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { format?: string };
+          if (parsed.format === 'qrvs') {
+            throw new Error(
+              'Это пакет синхронизации .qrvs, а не vault.qrv. .qrvs подходит только для устройств с тем же vault. Для переноса хранилища экспортируйте vault.qrv в старом приложении и импортируйте его здесь.',
+            );
+          }
+        } catch (cause) {
+          if (cause instanceof Error && cause.message.includes('пакет синхронизации')) throw cause;
+          // Not JSON: let the vault parser produce the normal error.
+        }
+      }
+
       const incoming = await unlockVaultWithKey(password, bytes);
       const session = sessionRef.current;
 

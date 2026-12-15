@@ -101,6 +101,9 @@ export async function loadVaultBytes(): Promise<Uint8Array | null> {
   return asBytes(await get<unknown>(STORAGE_KEYS.vault));
 }
 
+/** Reads the vault from the pre-Rust Tauri version (same WebView origin). */
+export const loadLegacyIndexedDbVault = loadVaultBytes;
+
 export async function saveVaultBytes(bytes: Uint8Array): Promise<void> {
   await set(STORAGE_KEYS.vault, bytes);
 }

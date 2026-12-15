@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { VaultState } from '../core/types';
 import { APP_VERSION } from '../version';
 import { getVaultPath, isTauriRuntime, pickImportFile } from './tauriFiles';
+import { loadLegacyIndexedDbVault } from '../storage/idb';
 import type { ImportMode } from './useVault';
 import { messageForError } from './useVault';
 
@@ -215,6 +216,35 @@ export function SettingsPanel({
                   }}
                 >
                   Выбрать файл через систему…
+                </button>
+              )}
+              {isTauriRuntime() && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        const bytes = await loadLegacyIndexedDbVault();
+                        if (!bytes) {
+                          onToast('Данные старой версии в IndexedDB не найдены.');
+                          return;
+                        }
+                        setImportFile(
+                          new File([bytes as BlobPart], 'legacy-indexeddb.qrv', {
+                            type: 'application/octet-stream',
+                          }),
+                        );
+                        onToast(
+                          'Найдены данные старой версии. Введите старый мастер-пароль и нажмите «Импортировать».',
+                        );
+                      } catch (cause) {
+                        setError(messageForError(cause));
+                      }
+                    })();
+                  }}
+                >
+                  Найти данные старой версии (IndexedDB)
                 </button>
               )}
               <input
