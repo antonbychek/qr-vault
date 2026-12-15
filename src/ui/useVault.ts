@@ -62,7 +62,7 @@ export interface VaultApi {
 
 export function messageForError(error: unknown): string {
   if (error instanceof SyncKeyMismatchError) {
-    return 'Это пакет от другого хранилища. На телефоне создан отдельный vault. На компьютере откройте «Синхронизация» → «Хранилище» и перенесите его по QR, либо импортируйте vault.qrv.';
+    return 'Это пакет синхронизации (.qrvs) от другого vault. Пакет .qrvs подходит только для устройств с тем же ключом. Для переноса хранилища используйте «Настройки» → «Импорт vault.qrv» (режим «Заменить текущее») или выберите файл vault.qrv — приложение предложит пароль.';
   }
   if (error instanceof VaultError) {
     switch (error.code) {

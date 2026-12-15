@@ -323,32 +323,48 @@ export function SyncPanel({
               Сохранить пакет .qrvs
             </button>
             <label className="field">
-              <span>Импортировать пакет .qrvs</span>
+              <span>Импортировать пакет .qrvs или vault.qrv</span>
               <input
                 type="file"
-                accept=".qrvs,application/octet-stream"
+                accept=".qrvs,.qrv,application/octet-stream"
                 onChange={(event) => {
                   const file = event.target.files?.[0];
                   if (!file) return;
                   setBusy(true);
                   setError(null);
-                  void importSync(file)
-                    .then((applied) => {
+                  void (async () => {
+                    try {
+                      const bytes = new Uint8Array(await file.arrayBuffer());
+                      if (isVaultFile(bytes)) {
+                        // A full vault file cannot be merged by key; ask for its
+                        // master password and replace the local vault.
+                        setPendingVault(bytes);
+                        setVaultPassword('');
+                        setResult(null);
+                        setTab('scan');
+                        return;
+                      }
+                      const applied = await importSync(file);
                       setConflicts(applied.conflicts);
                       setResult(
                         applied.conflicts > 0
                           ? `Изменения применены. Конфликтов: ${applied.conflicts}.`
                           : 'Изменения применены. Конфликтов нет.',
                       );
-                    })
-                    .catch((cause) => setError(messageForError(cause)))
-                    .finally(() => setBusy(false));
+                    } catch (cause) {
+                      setError(messageForError(cause));
+                    } finally {
+                      setBusy(false);
+                    }
+                  })();
                 }}
               />
             </label>
             <p className="hint">
-              Для первого переноса хранилища используйте «Показать QR» → «Хранилище на
-              новое устройство» или импортируйте vault.qrv в настройках.
+              `.qrvs` — только для устройств с тем же ключом vault. Для переноса
+              хранилища с другого адреса/устройства выберите здесь `vault.qrv` —
+              приложение попросит мастер-пароль и заменит локальное хранилище. Либо
+              «Настройки» → «Импорт vault.qrv».
             </p>
           </div>
         )}
