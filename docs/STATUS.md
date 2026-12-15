@@ -28,6 +28,10 @@
 | Дельта-синхронизация | ✅ | после первого обмена только изменения; 2 кадра вместо 55 на тестовом vault |
 | Wake lock при сканировании | ✅ | экран не гаснет, камера не засыпает |
 | Постоянное хранилище | ✅ | `navigator.storage.persist()` + статус в настройках |
+| Tauri desktop-окно | ✅ | `npm run desktop:dev` / `desktop:build`, portable exe |
+| Rust-хранение vault | ✅ | атомарная запись `vault.qrv` + `.bak` в app_data_dir |
+| Ярлык desktop-приложения | ✅ | `npm run desktop:shortcut` → `qr-vault desktop.lnk` |
+| Rust HTTPS/PWA-сервер | ⏳ | следующий этап, пока Node `start.cmd` |
 | Предупреждение об origin | ✅ | setup-экран и настройки показывают адрес и объясняют раздельное хранилище |
 | `crypto.randomUUID` fallback | ✅ | работает на HTTP-IP origin (не secure context) |
 | Понятная ошибка при другом ключе | ✅ | `SyncKeyMismatchError` вместо `invalid tag` |

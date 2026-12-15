@@ -1,0 +1,116 @@
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use std::fs;
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use tauri::Manager;
+
+fn vault_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
+    Ok(dir)
+}
+
+fn vault_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(vault_dir(app)?.join("vault.qrv"))
+}
+
+fn backup_file(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(vault_dir(app)?.join("vault.qrv.bak"))
+}
+
+fn read_base64(path: &Path) -> Result<Option<String>, String> {
+    if !path.exists() {
+        return Ok(None);
+    }
+    let bytes = fs::read(path).map_err(|error| error.to_string())?;
+    Ok(Some(STANDARD.encode(bytes)))
+}
+
+fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path.parent().ok_or("no parent directory")?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+
+    let temp = path.with_extension("qrv.tmp");
+    {
+        let mut file = fs::File::create(&temp).map_err(|error| error.to_string())?;
+        file.write_all(bytes).map_err(|error| error.to_string())?;
+        file.sync_all().map_err(|error| error.to_string())?;
+    }
+
+    if path.exists() {
+        let backup = PathBuf::from(format!("{}.bak", path.display()));
+        let _ = fs::copy(path, backup);
+    }
+
+    // On Windows Rust's rename maps to MoveFileEx with replace semantics.
+    fs::rename(&temp, path).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn load_vault(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    read_base64(&vault_file(&app)?)
+}
+
+#[tauri::command]
+fn save_vault(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    let bytes = STANDARD.decode(data).map_err(|error| error.to_string())?;
+    atomic_write(&vault_file(&app)?, &bytes)
+}
+
+#[tauri::command]
+fn load_backup(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    read_base64(&backup_file(&app)?)
+}
+
+#[tauri::command]
+fn save_backup(app: tauri::AppHandle, data: String) -> Result<(), String> {
+    let bytes = STANDARD.decode(data).map_err(|error| error.to_string())?;
+    atomic_write(&backup_file(&app)?, &bytes)
+}
+
+#[tauri::command]
+fn delete_vault(app: tauri::AppHandle) -> Result<(), String> {
+    let vault = vault_file(&app)?;
+    let backup = backup_file(&app)?;
+    for path in [vault.clone(), backup] {
+        if path.exists() {
+            fs::remove_file(path).map_err(|error| error.to_string())?;
+        }
+    }
+    let temp = vault.with_extension("qrv.tmp");
+    if temp.exists() {
+        let _ = fs::remove_file(temp);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn vault_path(app: tauri::AppHandle) -> Result<String, String> {
+    Ok(vault_file(&app)?.display().to_string())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            load_vault,
+            save_vault,
+            load_backup,
+            save_backup,
+            delete_vault,
+            vault_path
+        ])
+        .setup(|app| {
+            if cfg!(debug_assertions) {
+                app.handle().plugin(
+                    tauri_plugin_log::Builder::default()
+                        .level(log::LevelFilter::Info)
+                        .build(),
+                )?;
+            }
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("error while building tauri application");
+}

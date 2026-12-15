@@ -56,9 +56,12 @@ export default function App() {
     );
   }
 
+  const isTauriRuntime =
+    typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+
   return (
     <>
-      {import.meta.env.DEV && (
+      {import.meta.env.DEV && !isTauriRuntime && (
         <div className="dev-banner">
           Режим разработки Vite (`localhost:5173`). Это отдельное хранилище: данные
           не появятся в приложении на `localhost:47814` / `https://&lt;IP&gt;:47813`.

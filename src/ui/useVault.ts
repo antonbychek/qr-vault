@@ -24,7 +24,7 @@ import {
   type VaultSession,
 } from '../crypto/vault';
 import { buildSyncPackage, openSyncPackage, SyncKeyMismatchError } from '../sync/package';
-import * as storage from '../storage/idb';
+import * as storage from '../storage';
 
 export type AppStatus = 'loading' | 'setup' | 'recovery' | 'locked' | 'unlocked';
 export type ImportMode = 'merge' | 'replace';

@@ -20,6 +20,25 @@
 - [x] Локальный HTTPS-сервер, CA, страница установки для Android
 - [x] **47 тестов**, typecheck и сборка проходят
 
+## Desktop-приложение (Tauri + Rust)
+
+```bash
+npm run desktop:dev     # нативное окно, Vite внутри Tauri
+npm run desktop:build   # portable exe: src-tauri/target/release/qr-vault.exe
+npm run desktop:shortcut # ярлык "qr-vault desktop" на рабочем столе
+```
+
+- Десктоп открывается как отдельное окно, а не вкладка браузера.
+- Vault на десктопе хранится **Rust-командой** в файле `vault.qrv`
+  (`%APPDATA%\com.qrvault.desktop\vault.qrv`), а не в IndexedDB.
+- UI и крипто пока общие с PWA (TypeScript), мобилка/QR-установка сохраняются.
+- Tauri-окно — отдельное хранилище. Первый запуск: импортируйте `vault.qrv`,
+  экспортированный из `localhost:5173`/`localhost:47814`.
+- Подробный план: [`docs/RUST-MIGRATION.md`](docs/RUST-MIGRATION.md).
+
+Пока PWA на телефон раздаёт Node-хост (`start.cmd`). Перенос этого сервера на
+Rust (HTTPS/CA/статика) — следующий этап.
+
 ## Важно: хранилище привязано к адресу
 
 Браузер хранит IndexedDB отдельно для каждого origin:
