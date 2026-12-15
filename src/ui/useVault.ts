@@ -24,6 +24,7 @@ import {
   type VaultSession,
 } from '../crypto/vault';
 import { buildSyncPackage, openSyncPackage, SyncKeyMismatchError } from '../sync/package';
+import { toBase64 } from '../crypto/encoding';
 import * as storage from '../storage';
 
 export type AppStatus = 'loading' | 'setup' | 'recovery' | 'locked' | 'unlocked';
@@ -81,7 +82,17 @@ export function messageForError(error: unknown): string {
   return 'Неизвестная ошибка';
 }
 
-export function downloadBytes(bytes: Uint8Array, filename: string, type: string): void {
+export function downloadBytes(bytes: Uint8Array, filename: string, type: string): Promise<void> {
+  if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+    return (async () => {
+      const { invoke } = await import('@tauri-apps/api/core');
+      await invoke('save_export_file', {
+        suggestedName: filename,
+        data: toBase64(bytes),
+      });
+    })();
+  }
+
   const blob = new Blob([bytes as BlobPart], { type });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -89,6 +100,7 @@ export function downloadBytes(bytes: Uint8Array, filename: string, type: string)
   anchor.download = filename;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  return Promise.resolve();
 }
 
 export function useVault(): VaultApi {
@@ -283,14 +295,14 @@ export function useVault(): VaultApi {
     const session = sessionRef.current;
     if (!session || !state) return;
     const bytes = saveVault(session, state);
-    downloadBytes(bytes, 'vault.qrv', 'application/octet-stream');
+    await downloadBytes(bytes, 'vault.qrv', 'application/octet-stream');
   }, [state]);
 
   const exportBackup = useCallback(async (): Promise<void> => {
     const bytes = await storage.loadVaultBytes();
     if (!bytes) return;
     await storage.saveBackupBytes(bytes);
-    downloadBytes(bytes, `vault-backup-${Date.now()}.qrv`, 'application/octet-stream');
+    await downloadBytes(bytes, `vault-backup-${Date.now()}.qrv`, 'application/octet-stream');
   }, []);
 
   const importVaultBytes = useCallback(
@@ -359,7 +371,7 @@ export function useVault(): VaultApi {
 
   const exportSync = useCallback(async (): Promise<void> => {
     const pkg = await makePackage();
-    downloadBytes(pkg.bytes, `sync-${pkg.fingerprint}.qrvs`, 'application/octet-stream');
+    await downloadBytes(pkg.bytes, `sync-${pkg.fingerprint}.qrvs`, 'application/octet-stream');
   }, [makePackage]);
 
   const importSync = useCallback(

@@ -102,9 +102,36 @@ fn host_info(state: tauri::State<'_, Arc<host::HostState>>) -> Result<host::Host
     Ok(host::host_info(state.inner().as_ref()))
 }
 
+#[tauri::command]
+async fn save_export_file(suggested_name: String, data: String) -> Result<Option<String>, String> {
+    let bytes = STANDARD.decode(data).map_err(|error| error.to_string())?;
+    let path = tauri::async_runtime::spawn_blocking(move || {
+        rfd::FileDialog::new()
+            .set_file_name(&suggested_name)
+            .save_file()
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+
+    match path {
+        Some(path) => {
+            fs::write(&path, bytes).map_err(|error| error.to_string())?;
+            Ok(Some(path.display().to_string()))
+        }
+        None => Ok(None),
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![
             load_vault,
             save_vault,
@@ -112,7 +139,8 @@ pub fn run() {
             save_backup,
             delete_vault,
             vault_path,
-            host_info
+            host_info,
+            save_export_file
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

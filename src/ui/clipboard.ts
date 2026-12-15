@@ -1,3 +1,24 @@
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+async function writeClipboard(value: string): Promise<void> {
+  if (isTauriRuntime()) {
+    const { writeText } = await import('@tauri-apps/plugin-clipboard-manager');
+    await writeText(value);
+    return;
+  }
+  await navigator.clipboard.writeText(value);
+}
+
+async function readClipboard(): Promise<string> {
+  if (isTauriRuntime()) {
+    const { readText } = await import('@tauri-apps/plugin-clipboard-manager');
+    return readText();
+  }
+  return navigator.clipboard.readText();
+}
+
 export async function copySecret(
   value: string,
   onToast: (message: string) => void,
@@ -7,21 +28,19 @@ export async function copySecret(
     return;
   }
   try {
-    await navigator.clipboard.writeText(value);
+    await writeClipboard(value);
     onToast('Пароль скопирован. Буфер очистится через 30 секунд.');
 
-    // На десктопе можно проверить, что в буфере всё ещё наш пароль.
-    // В PWA/Android чтение буфера недоступно — не затираем чужое значение.
     const isAndroid = /Android/i.test(navigator.userAgent);
     if (isAndroid) return;
 
     window.setTimeout(() => {
       void (async () => {
         try {
-          const current = await navigator.clipboard.readText();
-          if (current === value) await navigator.clipboard.writeText('');
+          const current = await readClipboard();
+          if (current === value) await writeClipboard('');
         } catch {
-          // Нет разрешения на чтение — оставляем буфер как есть.
+          // No read permission: do not overwrite someone else's clipboard.
         }
       })();
     }, 30_000);
