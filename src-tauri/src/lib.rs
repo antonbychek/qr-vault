@@ -184,8 +184,49 @@ async fn open_import_file() -> Result<Option<PickedFile>, String> {
     }))
 }
 
+fn cleanup_legacy_webview_cache(identifier: &str) {
+    #[cfg(target_os = "windows")]
+    {
+        let Ok(local) = std::env::var("LOCALAPPDATA") else {
+            return;
+        };
+        let Ok(appdata) = std::env::var("APPDATA") else {
+            return;
+        };
+        let marker_dir = PathBuf::from(&appdata).join(identifier);
+        let marker = marker_dir.join("sw-cleanup-v1");
+        if marker.exists() {
+            return;
+        }
+
+        // The old Tauri build registered the PWA service worker inside the
+        // WebView. Its cache-first handler kept serving the old index.html
+        // forever. Remove only the SW/cache directories, never IndexedDB
+        // (which may still hold the pre-Rust vault for recovery).
+        let webview = PathBuf::from(&local)
+            .join(identifier)
+            .join("EBWebView")
+            .join("Default");
+        for name in ["Service Worker", "Cache", "Code Cache"] {
+            let path = webview.join(name);
+            if path.exists() {
+                let _ = fs::remove_dir_all(path);
+            }
+        }
+        let _ = fs::create_dir_all(&marker_dir);
+        let _ = fs::write(marker, "1");
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = identifier;
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let context = tauri::generate_context!();
+    cleanup_legacy_webview_cache(&context.config().identifier);
+
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
@@ -231,7 +272,7 @@ pub fn run() {
 
             Ok(())
         })
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building tauri application");
 
     app.run(|app_handle, event| {
