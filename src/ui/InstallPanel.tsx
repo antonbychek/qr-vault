@@ -1,17 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { getHostInfo, type HostInfo } from './hostInfo';
 import { QrView } from './QrView';
-
-interface HostInfo {
-  name: string;
-  version: number;
-  ips: string[];
-  primaryIp: string;
-  httpsPort: number;
-  httpPort: number;
-  httpsOrigin: string;
-  caFingerprint: string;
-  caFingerprintShort: string;
-}
 
 interface InstallPanelProps {
   onClose(): void;
@@ -27,9 +16,7 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
     let cancelled = false;
     void (async () => {
       try {
-        const response = await fetch('/api/info', { cache: 'no-store' });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data = (await response.json()) as HostInfo;
+        const data = await getHostInfo();
         if (cancelled) return;
         setInfo(data);
         setIp(data.primaryIp || data.ips[0] || '');

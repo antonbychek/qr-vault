@@ -1,11 +1,19 @@
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+mod host;
+
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use base64::engine::general_purpose::STANDARD;
+use base64::Engine as _;
 use tauri::Manager;
 
 fn vault_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
-    let dir = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    let dir = app
+        .path()
+        .app_data_dir()
+        .map_err(|error| error.to_string())?;
     fs::create_dir_all(&dir).map_err(|error| error.to_string())?;
     Ok(dir)
 }
@@ -42,7 +50,6 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), String> {
         let _ = fs::copy(path, backup);
     }
 
-    // On Windows Rust's rename maps to MoveFileEx with replace semantics.
     fs::rename(&temp, path).map_err(|error| error.to_string())?;
     Ok(())
 }
@@ -90,16 +97,22 @@ fn vault_path(app: tauri::AppHandle) -> Result<String, String> {
     Ok(vault_file(&app)?.display().to_string())
 }
 
+#[tauri::command]
+fn host_info(state: tauri::State<'_, Arc<host::HostState>>) -> Result<host::HostInfo, String> {
+    Ok(host::host_info(state.inner().as_ref()))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             load_vault,
             save_vault,
             load_backup,
             save_backup,
             delete_vault,
-            vault_path
+            vault_path,
+            host_info
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -109,8 +122,26 @@ pub fn run() {
                         .build(),
                 )?;
             }
+
+            match host::start_host(app.handle()) {
+                Ok(state) => {
+                    app.manage(state);
+                }
+                Err(error) => {
+                    log::error!("local host server did not start: {error}");
+                }
+            }
+
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("error while building tauri application");
+
+    app.run(|app_handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            if let Some(state) = app_handle.try_state::<Arc<host::HostState>>() {
+                host::stop_host(state.inner().as_ref());
+            }
+        }
+    });
 }

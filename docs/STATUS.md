@@ -30,8 +30,9 @@
 | Постоянное хранилище | ✅ | `navigator.storage.persist()` + статус в настройках |
 | Tauri desktop-окно | ✅ | `npm run desktop:dev` / `desktop:build`, portable exe |
 | Rust-хранение vault | ✅ | атомарная запись `vault.qrv` + `.bak` в app_data_dir |
+| Rust HTTPS/PWA-сервер | ✅ | `axum`/`rustls`/`rcgen`: 47813/47814, CA, `/install`, `/api/info`, graceful shutdown |
+| Node-хост | ⚠️ legacy | `start.cmd` оставлен как браузерный фолбэк; с Tauri одновременно не запускать |
 | Ярлык desktop-приложения | ✅ | `npm run desktop:shortcut` → `qr-vault desktop.lnk` |
-| Rust HTTPS/PWA-сервер | ⏳ | следующий этап, пока Node `start.cmd` |
 | Предупреждение об origin | ✅ | setup-экран и настройки показывают адрес и объясняют раздельное хранилище |
 | `crypto.randomUUID` fallback | ✅ | работает на HTTP-IP origin (не secure context) |
 | Понятная ошибка при другом ключе | ✅ | `SyncKeyMismatchError` вместо `invalid tag` |
