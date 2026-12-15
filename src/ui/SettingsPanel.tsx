@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { VaultState } from '../core/types';
 import { APP_VERSION } from '../version';
+import { getVaultPath, isTauriRuntime, pickImportFile } from './tauriFiles';
 import type { ImportMode } from './useVault';
 import { messageForError } from './useVault';
 
@@ -39,6 +40,21 @@ export function SettingsPanel({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
+  const [vaultPath, setVaultPath] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void getVaultPath()
+      .then((value) => {
+        if (alive) setVaultPath(value);
+      })
+      .catch(() => {
+        if (alive) setVaultPath(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -183,6 +199,24 @@ export function SettingsPanel({
                 accept=".qrv,application/octet-stream"
                 onChange={(event) => setImportFile(event.target.files?.[0] ?? null)}
               />
+              {isTauriRuntime() && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        const file = await pickImportFile();
+                        if (file) setImportFile(file);
+                      } catch (cause) {
+                        setError(messageForError(cause));
+                      }
+                    })();
+                  }}
+                >
+                  Выбрать файл через систему…
+                </button>
+              )}
               <input
                 type="password"
                 placeholder="Пароль импортируемого vault"
@@ -249,6 +283,12 @@ export function SettingsPanel({
                 <dt>Адрес</dt>
                 <dd className="mono">{window.location.origin}</dd>
               </div>
+              {vaultPath && (
+                <div>
+                  <dt>Файл vault</dt>
+                  <dd className="mono">{vaultPath}</dd>
+                </div>
+              )}
             </dl>
             <p className="hint">
               Хранилище привязано к адресу. При смене IP или порта откройте vault в

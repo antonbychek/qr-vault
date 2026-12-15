@@ -122,6 +122,39 @@ async fn save_export_file(suggested_name: String, data: String) -> Result<Option
     }
 }
 
+#[derive(serde::Serialize)]
+struct PickedFile {
+    name: String,
+    data: String,
+}
+
+#[tauri::command]
+async fn open_import_file() -> Result<Option<PickedFile>, String> {
+    let path = tauri::async_runtime::spawn_blocking(|| {
+        rfd::FileDialog::new()
+            .add_filter("qr-vault", &["qrv", "qrvs"])
+            .pick_file()
+    })
+    .await
+    .map_err(|error| error.to_string())?;
+
+    let Some(path) = path else {
+        return Ok(None);
+    };
+
+    let bytes = fs::read(&path).map_err(|error| error.to_string())?;
+    let name = path
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("vault.qrv")
+        .to_string();
+
+    Ok(Some(PickedFile {
+        name,
+        data: STANDARD.encode(bytes),
+    }))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -140,7 +173,8 @@ pub fn run() {
             delete_vault,
             vault_path,
             host_info,
-            save_export_file
+            save_export_file,
+            open_import_file
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {

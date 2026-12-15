@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { passwordStrength } from './password';
+import { isTauriRuntime, pickImportFile } from './tauriFiles';
 import { messageForError } from './useVault';
 
 interface LockScreenProps {
@@ -167,6 +168,24 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
                 accept=".qrv,application/octet-stream"
                 onChange={(event) => setImportFile(event.target.files?.[0] ?? null)}
               />
+              {isTauriRuntime() && (
+                <button
+                  type="button"
+                  className="secondary"
+                  onClick={() => {
+                    void (async () => {
+                      try {
+                        const file = await pickImportFile();
+                        if (file) setImportFile(file);
+                      } catch (cause) {
+                        setError(messageForError(cause));
+                      }
+                    })();
+                  }}
+                >
+                  Выбрать файл через систему…
+                </button>
+              )}
               <p className="hint">
                 {importFile ? `Выбран: ${importFile.name}` : 'Выберите файл vault.qrv'}
               </p>

@@ -32,6 +32,7 @@
 | Rust-хранение vault | ✅ | атомарная запись `vault.qrv` + `.bak` в app_data_dir |
 | Rust HTTPS/PWA-сервер | ✅ | `axum`/`rustls`/`rcgen`: 47813/47814, CA, `/install`, `/api/info`, graceful shutdown |
 | Нативное сохранение | ✅ | Rust `rfd`: экспорт vault/backup/.qrvs через системный диалог |
+| Нативный импорт | ✅ | `rfd` open dialog для `.qrv`/`.qrvs`; путь к vault в настройках |
 | Single instance | ✅ | повторный запуск фокусирует окно, второй сервер не стартует |
 | Clipboard в Tauri | ✅ | `tauri-plugin-clipboard-manager`, автоочистка 30 с |
 | Камера в WebView2 | ✅ | `additionalBrowserArgs` для `getUserMedia` |
