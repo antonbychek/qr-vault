@@ -3,7 +3,7 @@ mod host;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
@@ -97,9 +97,38 @@ fn vault_path(app: tauri::AppHandle) -> Result<String, String> {
     Ok(vault_file(&app)?.display().to_string())
 }
 
+pub struct HostController(pub Mutex<Option<Arc<host::HostState>>>);
+
 #[tauri::command]
-fn host_info(state: tauri::State<'_, Arc<host::HostState>>) -> Result<host::HostInfo, String> {
-    Ok(host::host_info(state.inner().as_ref()))
+fn host_info(controller: tauri::State<'_, HostController>) -> Result<host::HostInfo, String> {
+    let guard = controller.0.lock().map_err(|error| error.to_string())?;
+    guard
+        .as_ref()
+        .map(|state| host::host_info(state.as_ref()))
+        .ok_or_else(|| "local server is stopped".to_string())
+}
+
+#[tauri::command]
+fn stop_host_server(controller: tauri::State<'_, HostController>) -> Result<(), String> {
+    let mut guard = controller.0.lock().map_err(|error| error.to_string())?;
+    if let Some(state) = guard.take() {
+        host::stop_host(state.as_ref());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn start_host_server(
+    app: tauri::AppHandle,
+    controller: tauri::State<'_, HostController>,
+) -> Result<host::HostInfo, String> {
+    let state = host::start_host(&app)?;
+    let info = host::host_info(state.as_ref());
+    let mut guard = controller.0.lock().map_err(|error| error.to_string())?;
+    if let Some(previous) = guard.replace(state) {
+        host::stop_host(previous.as_ref());
+    }
+    Ok(info)
 }
 
 #[tauri::command]
@@ -173,6 +202,8 @@ pub fn run() {
             delete_vault,
             vault_path,
             host_info,
+            start_host_server,
+            stop_host_server,
             save_export_file,
             open_import_file
         ])
@@ -185,9 +216,13 @@ pub fn run() {
                 )?;
             }
 
+            app.manage(HostController(Mutex::new(None)));
+
             match host::start_host(app.handle()) {
                 Ok(state) => {
-                    app.manage(state);
+                    if let Ok(mut guard) = app.state::<HostController>().0.lock() {
+                        *guard = Some(state);
+                    }
                 }
                 Err(error) => {
                     log::error!("local host server did not start: {error}");
@@ -201,8 +236,12 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            if let Some(state) = app_handle.try_state::<Arc<host::HostState>>() {
-                host::stop_host(state.inner().as_ref());
+            if let Some(controller) = app_handle.try_state::<HostController>() {
+                if let Ok(mut guard) = controller.0.lock() {
+                    if let Some(state) = guard.take() {
+                        host::stop_host(state.as_ref());
+                    }
+                }
             }
         }
     });

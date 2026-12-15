@@ -21,7 +21,7 @@ export default defineConfig({
     open: !isTauri,
     proxy: {
       '/api': {
-        target: 'https://localhost:47813',
+        target: 'https://127.0.0.1:47813',
         secure: false,
         changeOrigin: true,
       },

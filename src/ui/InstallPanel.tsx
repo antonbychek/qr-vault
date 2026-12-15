@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { getHostInfo, type HostInfo } from './hostInfo';
+import { getHostInfo, isTauriRuntime, startHostServer, stopHostServer, type HostInfo } from './hostInfo';
 import { QrView } from './QrView';
 
 interface InstallPanelProps {
@@ -11,6 +11,23 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
   const [ip, setIp] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [stopped, setStopped] = useState(false);
+
+  async function refresh(): Promise<void> {
+    setLoading(true);
+    setError(null);
+    setStopped(false);
+    try {
+      const data = await getHostInfo();
+      setInfo(data);
+      setIp(data.primaryIp || data.ips[0] || '');
+    } catch (cause) {
+      setInfo(null);
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -20,13 +37,9 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
         if (cancelled) return;
         setInfo(data);
         setIp(data.primaryIp || data.ips[0] || '');
-      } catch {
+      } catch (cause) {
         if (!cancelled) {
-          setError(
-            'Локальный сервер не запущен или приложение открыто не через него. ' +
-              'Запустите start.cmd (или npm run host) и откройте http://localhost:47814/ — ' +
-              'тогда здесь появится QR для телефона.',
-          );
+          setError(cause instanceof Error ? cause.message : String(cause));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -36,6 +49,36 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
       cancelled = true;
     };
   }, []);
+
+  async function startServer(): Promise<void> {
+    setLoading(true);
+    setError(null);
+    setStopped(false);
+    try {
+      const data = await startHostServer();
+      setInfo(data);
+      setIp(data.primaryIp || data.ips[0] || '');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function stopServer(): Promise<void> {
+    if (!confirm('Остановить локальный сервер? Телефон потеряет доступ к приложению.')) return;
+    setLoading(true);
+    setError(null);
+    try {
+      await stopHostServer();
+      setInfo(null);
+      setStopped(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setLoading(false);
+    }
+  }
 
   const installUrl = useMemo(() => {
     if (!info || !ip) return '';
@@ -54,12 +97,31 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
 
         {loading && <p className="hint">Проверяем локальный сервер…</p>}
 
-        {error && (
+        {error && !loading && (
           <>
-            <div className="notice warn">{error}</div>
-            <div className="notice mono">start.cmd
-npm run host</div>
+            <div className="notice error">{error}</div>
+            <div className="actions-row">
+              <button type="button" className="primary" onClick={() => void refresh()}>
+                Проверить ещё раз
+              </button>
+              {isTauriRuntime() && (
+                <button type="button" className="secondary" onClick={() => void startServer()}>
+                  Запустить сервер
+                </button>
+              )}
+            </div>
+            <p className="hint">
+              Сервер запускается автоматически вместе с приложением. Если он был
+              остановлен, нажмите «Запустить сервер».
+            </p>
           </>
+        )}
+
+        {stopped && !loading && !error && (
+          <div className="notice warn">
+            Локальный сервер остановлен. Телефон не сможет подключиться, пока вы не
+            запустите его снова.
+          </div>
         )}
 
         {info && !error && (
@@ -117,6 +179,10 @@ npm run host</div>
                 Без установки CA браузер не даст камеру и service worker, поэтому
                 офлайн-режим не заработает. Это одноразовый шаг.
               </div>
+
+              <button type="button" className="link danger" onClick={() => void stopServer()}>
+                Остановить локальный сервер
+              </button>
             </div>
           </div>
         )}

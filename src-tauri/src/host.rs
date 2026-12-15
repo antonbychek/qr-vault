@@ -305,8 +305,13 @@ async fn static_handler(State(state): State<Arc<HostState>>, uri: Uri) -> Respon
     (StatusCode::NOT_FOUND, "not found").into_response()
 }
 
-async fn info(State(state): State<Arc<HostState>>) -> Json<HostInfo> {
-    Json(state.info.clone())
+async fn info(State(state): State<Arc<HostState>>) -> Response {
+    let mut response = Json(state.info.clone()).into_response();
+    response.headers_mut().insert(
+        HeaderName::from_static("access-control-allow-origin"),
+        HeaderValue::from_static("*"),
+    );
+    response
 }
 
 async fn ca_crt(State(state): State<Arc<HostState>>) -> Response {
