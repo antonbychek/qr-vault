@@ -1,4 +1,5 @@
 import { randomUuid } from '../core/ids';
+import { translate } from '../i18n';
 
 const DB_NAME = 'qr-vault';
 const DB_VERSION = 1;
@@ -25,7 +26,9 @@ function openDb(): Promise<IDBDatabase> {
       dbPromise = null;
       reject(
         new Error(
-          'IndexedDB не открылся за 8 секунд. Закройте другие вкладки qr-vault и перезагрузите приложение.',
+          translate(
+            'IndexedDB не открылся за 8 секунд. Закройте другие вкладки qr-vault и перезагрузите приложение.',
+          ),
         ),
       );
     }, 8_000);
@@ -56,7 +59,11 @@ function openDb(): Promise<IDBDatabase> {
     };
     request.onerror = () => fail(request.error ?? new Error('failed to open IndexedDB'));
     request.onblocked = () =>
-      fail(new Error('IndexedDB заблокирован другой вкладкой qr-vault. Закройте её и повторите.'));
+      fail(
+        new Error(
+          translate('IndexedDB заблокирован другой вкладкой qr-vault. Закройте её и повторите.'),
+        ),
+      );
   });
   return dbPromise;
 }

@@ -1,10 +1,11 @@
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Body;
-use axum::extract::{ConnectInfo, State};
+use axum::extract::{ConnectInfo, Query, State};
 use axum::http::{header, HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
@@ -359,22 +360,29 @@ async fn shutdown(
     StatusCode::ACCEPTED
 }
 
-async fn install_page(State(state): State<Arc<HostState>>) -> Html<String> {
+async fn install_page(
+    State(state): State<Arc<HostState>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Html<String> {
     let info = &state.info;
-    let page = format!(
-        r#"<!doctype html>
+    let ru = query.get("lang").map(|value| value == "ru").unwrap_or(false);
+    let style = r#"
+:root{color-scheme:dark}body{margin:0;background:#0f1115;color:#e7e9ee;font:16px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.55}
+main{max-width:560px;margin:0 auto;padding:24px}h1{font-size:25px;margin:0 0 6px}.muted{color:#9aa3b2}
+.card{background:#171a21;border:1px solid #262b36;border-radius:14px;padding:18px;margin:14px 0}
+a.button{display:inline-block;background:#5b8cff;color:#fff;text-decoration:none;border-radius:10px;padding:10px 14px;font-weight:600}
+.fp{background:#0b0d12;border:1px solid #262b36;border-radius:10px;padding:10px;margin-top:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
+.warn{background:#2a2213;border:1px solid #5c4a1f;border-radius:10px;padding:12px;color:#f0d9a8}
+ol{padding-left:20px}li{margin:7px 0}
+"#;
+
+    let page = if ru {
+        format!(
+            r#"<!doctype html>
 <html lang="ru"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Установка qr-vault</title>
-<style>
-:root{{color-scheme:dark}}body{{margin:0;background:#0f1115;color:#e7e9ee;font:16px system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.55}}
-main{{max-width:560px;margin:0 auto;padding:24px}}h1{{font-size:25px;margin:0 0 6px}}.muted{{color:#9aa3b2}}
-.card{{background:#171a21;border:1px solid #262b36;border-radius:14px;padding:18px;margin:14px 0}}
-a.button{{display:inline-block;background:#5b8cff;color:#fff;text-decoration:none;border-radius:10px;padding:10px 14px;font-weight:600}}
-.fp{{background:#0b0d12;border:1px solid #262b36;border-radius:10px;padding:10px;margin-top:8px;font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}}
-.warn{{background:#2a2213;border:1px solid #5c4a1f;border-radius:10px;padding:12px;color:#f0d9a8}}
-ol{{padding-left:20px}}li{{margin:7px 0}}
-</style></head><body><main>
+<style>{style}</style></head><body><main>
 <h1>qr-vault на телефон</h1>
 <p class="muted">Локальная установка. Интернет не нужен.</p>
 <div class="card"><b>Отпечаток CA</b><div class="fp">{fingerprint}</div>
@@ -397,40 +405,112 @@ ol{{padding-left:20px}}li{{margin:7px 0}}
 <p class="muted">Если на телефоне уже есть пароли, сначала экспортируйте vault.qrv. Перенос с компьютера:
 «Синхронизация» → «Хранилище на новое устройство» → отсканируйте QR на телефоне.</p></div>
 <div class="card"><b>Диагностика</b>
-<p><a href="http://{ip}:{http_port}/diag">Открыть проверку сети</a></p></div>
+<p><a href="http://{ip}:{http_port}/diag?lang=ru">Открыть проверку сети</a></p></div>
 </main></body></html>"#,
-        fingerprint = info.ca_fingerprint,
-        ip = info.primary_ip,
-        http_port = info.http_port,
-        https_origin = info.https_origin,
-    );
+            style = style,
+            fingerprint = info.ca_fingerprint,
+            ip = info.primary_ip,
+            http_port = info.http_port,
+            https_origin = info.https_origin,
+        )
+    } else {
+        format!(
+            r#"<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install qr-vault</title>
+<style>{style}</style></head><body><main>
+<h1>qr-vault on your phone</h1>
+<p class="muted">Local install. No internet needed.</p>
+<div class="card"><b>CA fingerprint</b><div class="fp">{fingerprint}</div>
+<p class="muted">Compare it with the fingerprint on the computer.</p></div>
+<div class="warn">This page is opened over HTTP — Chrome will show “Not secure”, which is normal.
+Install the certificate specifically as a <b>CA certificate</b>, not as Wi-Fi.</div>
+<div class="card"><b>1. Certificate</b>
+<p><a class="button" href="http://{ip}:{http_port}/ca.crt">Download CA (.crt)</a>
+<a class="button" href="http://{ip}:{http_port}/ca.pem">.pem</a></p>
+<ol>
+<li>Settings → Privacy and security → Encryption &amp; credentials.</li>
+<li>Install a certificate → <b>CA certificate</b>.</li>
+<li>Enter your PIN and select qr-vault-ca.crt.</li>
+<li>Verify: Trusted certificates → User → qr-vault local CA.</li>
+</ol></div>
+<div class="card"><b>2. App</b>
+<p><a class="button" href="{https_origin}/">Open qr-vault (HTTPS)</a></p>
+<p class="muted">Chrome → “Add to Home screen”. Fully close Chrome and open the link again if HTTPS still says “Not secure”.</p></div>
+<div class="card"><b>3. Data</b>
+<p class="muted">If the phone already has passwords, export vault.qrv first. To transfer from the computer:
+“Sync” → “Vault to a new device” → scan the QR on the phone.</p></div>
+<div class="card"><b>Diagnostics</b>
+<p><a href="http://{ip}:{http_port}/diag?lang=en">Open network check</a></p></div>
+</main></body></html>"#,
+            style = style,
+            fingerprint = info.ca_fingerprint,
+            ip = info.primary_ip,
+            http_port = info.http_port,
+            https_origin = info.https_origin,
+        )
+    };
     Html(page)
 }
 
-async fn diag_page(State(state): State<Arc<HostState>>) -> Html<String> {
+async fn diag_page(
+    State(state): State<Arc<HostState>>,
+    Query(query): Query<HashMap<String, String>>,
+) -> Html<String> {
     let info = &state.info;
-    let page = format!(
-        r#"<!doctype html><html lang="ru"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>qr-vault diag</title>
-<style>body{{background:#0f1115;color:#e7e9ee;font:16px system-ui;padding:24px}}pre{{background:#0b0d12;padding:12px;border-radius:10px;white-space:pre-wrap}}.muted{{color:#9aa3b2}}</style>
+    let ru = query.get("lang").map(|value| value == "ru").unwrap_or(false);
+    let style = r#"
+body{background:#0f1115;color:#e7e9ee;font:16px system-ui;padding:24px}
+pre{background:#0b0d12;padding:12px;border-radius:10px;white-space:pre-wrap}.muted{color:#9aa3b2}
+.fp{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all}
+"#;
+    let script = r#"const out=document.getElementById('out');const lines=[];
+function log(...a){lines.push(a.join(' '));out.textContent=lines.join('\n')}
+log('origin:',location.origin,'online:',navigator.onLine);
+fetch('/api/info',{cache:'no-store'}).then(r=>log('HTTP API:',r.status)).catch(e=>log('HTTP API FAIL:',e.name));
+fetch('{HTTPS_ORIGIN}/api/info',{mode:'no-cors',cache:'no-store'}).then(r=>log('HTTPS: OK',r.type)).catch(e=>log('HTTPS FAIL:',e.name,e.message));
+"#
+    .replace("{HTTPS_ORIGIN}", &info.https_origin);
+    let page = if ru {
+        format!(
+            r#"<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>qr-vault диагностика</title>
+<style>{style}</style>
 </head><body><h1>qr-vault диагностика</h1>
 <p class="muted">IP: {ip} · HTTP {http_port} · HTTPS {https_port}</p>
 <div class="fp">{fingerprint}</div>
 <pre id="out">Проверяем…</pre>
 <p><a href="{https_origin}/">Открыть HTTPS-приложение</a></p>
-<script>
-const out=document.getElementById('out');const lines=[];
-function log(...a){{lines.push(a.join(' '));out.textContent=lines.join('\n')}}
-log('origin:',location.origin,'online:',navigator.onLine);
-fetch('/api/info',{{cache:'no-store'}}).then(r=>log('HTTP API:',r.status)).catch(e=>log('HTTP API FAIL:',e.name));
-fetch('{https_origin}/api/info',{{mode:'no-cors',cache:'no-store'}}).then(r=>log('HTTPS: OK',r.type)).catch(e=>log('HTTPS FAIL:',e.name,e.message));
-</script></body></html>"#,
-        ip = info.primary_ip,
-        http_port = info.http_port,
-        https_port = info.https_port,
-        fingerprint = info.ca_fingerprint,
-        https_origin = info.https_origin,
-    );
+<script>{script}</script></body></html>"#,
+            style = style,
+            script = script,
+            ip = info.primary_ip,
+            http_port = info.http_port,
+            https_port = info.https_port,
+            fingerprint = info.ca_fingerprint,
+            https_origin = info.https_origin,
+        )
+    } else {
+        format!(
+            r#"<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>qr-vault diagnostics</title>
+<style>{style}</style>
+</head><body><h1>qr-vault diagnostics</h1>
+<p class="muted">IP: {ip} · HTTP {http_port} · HTTPS {https_port}</p>
+<div class="fp">{fingerprint}</div>
+<pre id="out">Checking…</pre>
+<p><a href="{https_origin}/">Open the HTTPS app</a></p>
+<script>{script}</script></body></html>"#,
+            style = style,
+            script = script,
+            ip = info.primary_ip,
+            http_port = info.http_port,
+            https_port = info.https_port,
+            fingerprint = info.ca_fingerprint,
+            https_origin = info.https_origin,
+        )
+    };
     Html(page)
 }
 
@@ -591,6 +671,18 @@ pub fn start_host(app: &tauri::AppHandle) -> Result<Arc<HostState>, String> {
 
 pub fn stop_host(state: &HostState) {
     let _ = state.shutdown.send(true);
+}
+
+/// Signals shutdown and waits until the server task has released the ports.
+pub async fn stop_host_and_wait(state: &HostState) {
+    let _ = state.shutdown.send(true);
+    let token = state.data_dir.join("shutdown.token");
+    for _ in 0..40 {
+        if !token.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 pub fn host_info(state: &HostState) -> HostInfo {

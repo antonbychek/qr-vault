@@ -1,3 +1,5 @@
+import { translate } from '../i18n';
+
 export interface HostInfo {
   ips: string[];
   primaryIp: string;
@@ -52,13 +54,17 @@ export async function getHostInfo(): Promise<HostInfo> {
 }
 
 export async function startHostServer(): Promise<HostInfo> {
-  if (!isTauriRuntime()) throw new Error('Запуск сервера доступен только в desktop-приложении.');
+  if (!isTauriRuntime()) {
+    throw new Error(translate('Запуск сервера доступен только в desktop-приложении.'));
+  }
   const { invoke } = await import('@tauri-apps/api/core');
   return invoke<HostInfo>('start_host_server');
 }
 
 export async function stopHostServer(): Promise<void> {
-  if (!isTauriRuntime()) throw new Error('Остановка сервера доступна только в desktop-приложении.');
+  if (!isTauriRuntime()) {
+    throw new Error(translate('Остановка сервера доступна только в desktop-приложении.'));
+  }
   const { invoke } = await import('@tauri-apps/api/core');
   await invoke('stop_host_server');
 }

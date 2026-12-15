@@ -109,10 +109,13 @@ fn host_info(controller: tauri::State<'_, HostController>) -> Result<host::HostI
 }
 
 #[tauri::command]
-fn stop_host_server(controller: tauri::State<'_, HostController>) -> Result<(), String> {
-    let mut guard = controller.0.lock().map_err(|error| error.to_string())?;
-    if let Some(state) = guard.take() {
-        host::stop_host(state.as_ref());
+async fn stop_host_server(controller: tauri::State<'_, HostController>) -> Result<(), String> {
+    let state = {
+        let mut guard = controller.0.lock().map_err(|error| error.to_string())?;
+        guard.take()
+    };
+    if let Some(state) = state {
+        host::stop_host_and_wait(state.as_ref()).await;
     }
     Ok(())
 }

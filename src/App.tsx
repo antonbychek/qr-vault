@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { useI18n } from './i18n';
 import { LockScreen } from './ui/LockScreen';
 import { VaultScreen } from './ui/VaultScreen';
 import { useVault } from './ui/useVault';
 
 export default function App() {
   const api = useVault();
+  const { t } = useI18n();
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -51,7 +53,7 @@ export default function App() {
   if (api.status === 'loading') {
     return (
       <main className="shell">
-        <div className="splash">Загрузка…</div>
+        <div className="splash">{t('Загрузка…')}</div>
       </main>
     );
   }
@@ -63,9 +65,9 @@ export default function App() {
     <>
       {import.meta.env.DEV && !isTauriRuntime && (
         <div className="dev-banner">
-          Режим разработки Vite (`localhost:5173`). Это отдельное хранилище: данные
-          не появятся в приложении на `localhost:47814` / `https://&lt;IP&gt;:47813`.
-          Для реального использования запускайте `start.cmd`.
+          {t(
+            'Режим разработки Vite (`localhost:5173`). Это отдельное хранилище: данные не появятся в приложении на `localhost:47814` / `https://<IP>:47813`. Для реального использования запускайте `start.cmd`.',
+          )}
         </div>
       )}
       {api.status === 'unlocked' && api.state ? (
@@ -84,7 +86,7 @@ export default function App() {
         <div className="toast error" role="alert">
           {api.error}
           <button type="button" className="link" onClick={api.clearError}>
-            Закрыть
+            {t('Закрыть')}
           </button>
         </div>
       )}

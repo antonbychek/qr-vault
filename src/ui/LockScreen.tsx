@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { useI18n } from '../i18n';
+import { LanguageSwitch } from './LanguageSwitch';
 import { passwordStrength } from './password';
 import { isTauriRuntime, pickImportFile } from './tauriFiles';
 import { messageForError } from './useVault';
@@ -12,6 +14,7 @@ interface LockScreenProps {
 }
 
 export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }: LockScreenProps) {
+  const { t } = useI18n();
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -30,22 +33,22 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
 
     if (isSetup) {
       if (password !== confirmPassword) {
-        setError('Пароли не совпадают.');
+        setError(t('Пароли не совпадают.'));
         return;
       }
       if (password.length < 12) {
-        setError('Минимум 12 символов.');
+        setError(t('Минимум 12 символов.'));
         return;
       }
     } else if (password.length === 0) {
-      setError('Введите мастер-пароль.');
+      setError(t('Введите мастер-пароль.'));
       return;
     }
 
     setBusy(true);
     try {
       if (importMode) {
-        if (!importFile) throw new Error('Выберите файл vault.');
+        if (!importFile) throw new Error(t('Выберите файл vault.'));
         await onImport(importFile, password);
       } else if (isSetup) {
         await onCreate(password);
@@ -64,36 +67,36 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
   return (
     <main className="shell">
       <section className="card">
+        <LanguageSwitch />
         <div className="brand">
           <span className="brand-mark" aria-hidden>◆</span>
           <div>
             <h1>qr-vault</h1>
-            <p className="subtitle">Локальный менеджер паролей</p>
+            <p className="subtitle">{t('Локальный менеджер паролей')}</p>
           </div>
         </div>
 
         {mode === 'setup' && !importMode && (
           <div className="notice">
-            <b>Это новый адрес — здесь своё пустое хранилище.</b> Данные хранятся
-            отдельно для каждого адреса (origin). Если вы уже наполняли vault через{' '}
-            <span className="mono">npm run dev</span> (обычно{' '}
-            <span className="mono">http://localhost:5173</span>) или на другом
-            устройстве, откройте его там, экспортируйте{' '}
-            <span className="mono">vault.qrv</span> и импортируйте здесь. Пароли не
-            пропали — они в другом origin.
+            <b>{t('Это новый адрес — здесь своё пустое хранилище.')}</b>{' '}
+            {t(
+              'Данные хранятся отдельно для каждого адреса (origin). Если вы уже наполняли vault через npm run dev (обычно http://localhost:5173) или на другом устройстве, откройте его там, экспортируйте vault.qrv и импортируйте здесь. Пароли не пропали — они в другом origin.',
+            )}
           </div>
         )}
 
         {mode === 'recovery' && !importMode && (
           <div className="notice warn">
             {startupError ??
-              'Хранилище не найдено, но приложение уже использовалось. Возможно, браузер очистил данные. Восстановите vault из файла — новый пустой vault не создаётся автоматически.'}
+              t(
+                'Хранилище не найдено, но приложение уже использовалось. Возможно, браузер очистил данные. Восстановите vault из файла — новый пустой vault не создаётся автоматически.',
+              )}
           </div>
         )}
 
         <form onSubmit={submit} className="stack">
           <div className="field">
-            <label htmlFor="master-password">Мастер-пароль</label>
+            <label htmlFor="master-password">{t('Мастер-пароль')}</label>
             <div className="input-row">
               <input
                 id="master-password"
@@ -102,14 +105,14 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
                 autoComplete={isSetup ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder={isSetup ? 'Минимум 12 символов' : 'Введите пароль'}
+                placeholder={isSetup ? t('Минимум 12 символов') : t('Введите пароль')}
               />
               <button
                 type="button"
                 className="icon"
                 onClick={() => setShowPassword((value) => !value)}
-                title={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-                aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                title={showPassword ? t('Скрыть пароль') : t('Показать пароль')}
+                aria-label={showPassword ? t('Скрыть пароль') : t('Показать пароль')}
               >
                 {showPassword ? '🙈' : '👁'}
               </button>
@@ -131,7 +134,7 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
               </div>
 
               <div className="field">
-                <label htmlFor="confirm-password">Повторите пароль</label>
+                <label htmlFor="confirm-password">{t('Повторите пароль')}</label>
                 <div className="input-row">
                   <input
                     id="confirm-password"
@@ -139,14 +142,14 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(event) => setConfirmPassword(event.target.value)}
-                    placeholder="Ещё раз"
+                    placeholder={t('Ещё раз')}
                   />
                   <button
                     type="button"
                     className="icon"
                     onClick={() => setShowPassword((value) => !value)}
-                    title={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
-                    aria-label={showPassword ? 'Скрыть пароль' : 'Показать пароль'}
+                    title={showPassword ? t('Скрыть пароль') : t('Показать пароль')}
+                    aria-label={showPassword ? t('Скрыть пароль') : t('Показать пароль')}
                   >
                     {showPassword ? '🙈' : '👁'}
                   </button>
@@ -154,8 +157,9 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
               </div>
 
               <div className="notice">
-                Пароль не хранится и не восстанавливается. Если его потерять, данные
-                можно будет открыть только из экспортированного файла с тем же паролем.
+                {t(
+                  'Пароль не хранится и не восстанавливается. Если его потерять, данные можно будет открыть только из экспортированного файла с тем же паролем.',
+                )}
               </div>
             </>
           )}
@@ -183,11 +187,13 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
                     })();
                   }}
                 >
-                  Выбрать файл через систему…
+                  {t('Выбрать файл через систему…')}
                 </button>
               )}
               <p className="hint">
-                {importFile ? `Выбран: ${importFile.name}` : 'Выберите файл vault.qrv'}
+                {importFile
+                  ? t('Выбран: {name}', { name: importFile.name })
+                  : t('Выберите файл vault.qrv')}
               </p>
             </div>
           )}
@@ -196,12 +202,12 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
 
           <button className="primary" type="submit" disabled={busy}>
             {busy
-              ? 'Подождите…'
+              ? t('Подождите…')
               : importMode
-                ? 'Импортировать vault'
+                ? t('Импортировать vault')
                 : isSetup
-                  ? 'Создать хранилище'
-                  : 'Открыть'}
+                  ? t('Создать хранилище')
+                  : t('Открыть')}
           </button>
         </form>
 
@@ -214,11 +220,11 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
               setError(null);
             }}
           >
-            {importMode ? 'Назад ко входу' : 'Импортировать vault из файла'}
+            {importMode ? t('Назад ко входу') : t('Импортировать vault из файла')}
           </button>
           {mode === 'recovery' && (
             <button type="button" className="link" onClick={() => window.location.reload()}>
-              Перезагрузить
+              {t('Перезагрузить')}
             </button>
           )}
           {mode === 'recovery' && (
@@ -227,10 +233,10 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
               className="link danger"
               onClick={() => {
                 if (password.length < 12) {
-                  setError('Сначала введите новый мастер-пароль (минимум 12 символов).');
+                  setError(t('Сначала введите новый мастер-пароль (минимум 12 символов).'));
                   return;
                 }
-                if (!confirm('Создать новое пустое хранилище? Старые данные не восстановятся.')) {
+                if (!confirm(t('Создать новое пустое хранилище? Старые данные не восстановятся.'))) {
                   return;
                 }
                 setImportMode(false);
@@ -241,13 +247,13 @@ export function LockScreen({ mode, startupError, onCreate, onUnlock, onImport }:
                   .finally(() => setBusy(false));
               }}
             >
-              Создать новое
+              {t('Создать новое')}
             </button>
           )}
         </div>
 
         <p className="hint origin-hint">
-          Адрес: <span className="mono">{window.location.origin}</span>
+          {t('Адрес: {origin}', { origin: window.location.origin })}
         </p>
       </section>
     </main>

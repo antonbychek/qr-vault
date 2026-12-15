@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useI18n } from '../i18n';
 import { createFrameCollector, encodeFrames, type FrameCollector } from '../sync/frames';
 import { QrScanner } from './QrScanner';
 import { QrView } from './QrView';
@@ -39,6 +40,7 @@ export function SyncPanel({
   onConflicts,
   onClose,
 }: SyncPanelProps) {
+  const { t } = useI18n();
   const [tab, setTab] = useState<Tab>('show');
   const [mode, setMode] = useState<Mode>('sync');
   const [frames, setFrames] = useState<string[]>([]);
@@ -99,7 +101,7 @@ export function SyncPanel({
     if (appliedRef.current) return;
     const state = collectorRef.current.add(text);
     if (state.status === 'error') {
-      setError(state.error ?? 'Ошибка кадра');
+      setError(state.error ? t(state.error) : t('Ошибка кадра'));
       return;
     }
     if (state.status === 'progress') {
@@ -122,8 +124,8 @@ export function SyncPanel({
         setConflicts(applied.conflicts);
         setResult(
           applied.conflicts > 0
-            ? `Изменения применены. Конфликтов: ${applied.conflicts}.`
-            : 'Изменения применены. Конфликтов нет.',
+            ? t('Изменения применены. Конфликтов: {count}.', { count: applied.conflicts })
+            : t('Изменения применены. Конфликтов нет.'),
         );
       } catch (cause) {
         setError(messageForError(cause));
@@ -141,7 +143,7 @@ export function SyncPanel({
       await importVaultBytes(pendingVault, vaultPassword, 'replace');
       setPendingVault(null);
       setVaultPassword('');
-      setResult('Хранилище перенесено. Теперь синхронизация будет работать.');
+      setResult(t('Хранилище перенесено. Теперь синхронизация будет работать.'));
     } catch (cause) {
       setError(messageForError(cause));
     } finally {
@@ -153,21 +155,21 @@ export function SyncPanel({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
-          <h2>Синхронизация</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label="Закрыть">
+          <h2>{t('Синхронизация')}</h2>
+          <button type="button" className="icon" onClick={onClose} aria-label={t('Закрыть')}>
             ✕
           </button>
         </div>
 
         <div className="tabs">
           <button type="button" className={tab === 'show' ? 'tab active' : 'tab'} onClick={() => setTab('show')}>
-            Показать QR
+            {t('Показать QR')}
           </button>
           <button type="button" className={tab === 'scan' ? 'tab active' : 'tab'} onClick={() => setTab('scan')}>
-            Сканировать
+            {t('Сканировать')}
           </button>
           <button type="button" className={tab === 'file' ? 'tab active' : 'tab'} onClick={() => setTab('file')}>
-            Файл
+            {t('Файл')}
           </button>
         </div>
 
@@ -175,7 +177,7 @@ export function SyncPanel({
         {result && <div className="notice success">{result}</div>}
         {result && conflicts > 0 && (
           <button type="button" className="secondary" onClick={onConflicts}>
-            Открыть конфликты ({conflicts})
+            {t('Открыть конфликты ({count})', { count: conflicts })}
           </button>
         )}
 
@@ -187,22 +189,22 @@ export function SyncPanel({
                 className={mode === 'sync' ? 'seg active' : 'seg'}
                 onClick={() => selectMode('sync')}
               >
-                Изменения
+                {t('Изменения')}
               </button>
               <button
                 type="button"
                 className={mode === 'vault' ? 'seg active' : 'seg'}
                 onClick={() => selectMode('vault')}
               >
-                Хранилище на новое устройство
+                {t('Хранилище на новое устройство')}
               </button>
             </div>
 
             {mode === 'vault' && (
               <div className="notice warn">
-                Это полное зашифрованное хранилище, а не пакет изменений. На новом
-                устройстве отсканируйте QR и введите мастер-пароль с этого компьютера.
-                Локальное хранилище на новом устройстве будет заменено.
+                {t(
+                  'Это полное зашифрованное хранилище, а не пакет изменений. На новом устройстве отсканируйте QR и введите мастер-пароль с этого компьютера. Локальное хранилище на новом устройстве будет заменено.',
+                )}
               </div>
             )}
 
@@ -211,20 +213,26 @@ export function SyncPanel({
                 <QrView frames={frames} fps={2} />
                 <div className="row-between">
                   <span className="hint">
-                    {mode === 'vault' ? 'Полное хранилище' : `Отпечаток: ${fingerprint}`}
+                    {mode === 'vault'
+                      ? t('Полное хранилище')
+                      : t('Отпечаток: {fingerprint}', { fingerprint })}
                   </span>
                   <button type="button" className="link" onClick={() => void refreshPackage()} disabled={busy}>
-                    Обновить
+                    {t('Обновить')}
                   </button>
                 </div>
                 <p className="hint">
                   {mode === 'vault'
-                    ? 'На телефоне откройте «Сканировать» и наведите камеру. После сбора кадров введите мастер-пароль.'
-                    : 'На другом устройстве откройте «Сканировать» и наведите камеру. После приёма повторите в обратную сторону — изменения с обеих сторон сольются.'}
+                    ? t(
+                        'На телефоне откройте «Сканировать» и наведите камеру. После сбора кадров введите мастер-пароль.',
+                      )
+                    : t(
+                        'На другом устройстве откройте «Сканировать» и наведите камеру. После приёма повторите в обратную сторону — изменения с обеих сторон сольются.',
+                      )}
                 </p>
               </>
             ) : (
-              <p className="hint">{busy ? 'Готовим пакет…' : 'Пакет не готов.'}</p>
+              <p className="hint">{busy ? t('Готовим пакет…') : t('Пакет не готов.')}</p>
             )}
           </div>
         )}
@@ -234,11 +242,12 @@ export function SyncPanel({
             {pendingVault ? (
               <div className="stack">
                 <div className="notice warn">
-                  Это зашифрованное хранилище с другого устройства. Введите его
-                  мастер-пароль. Локальное хранилище на этом устройстве будет заменено.
+                  {t(
+                    'Это зашифрованное хранилище с другого устройства. Введите его мастер-пароль. Локальное хранилище на этом устройстве будет заменено.',
+                  )}
                 </div>
                 <label className="field">
-                  <span>Мастер-пароль с компьютера</span>
+                  <span>{t('Мастер-пароль с компьютера')}</span>
                   <input
                     type="password"
                     autoFocus
@@ -253,7 +262,7 @@ export function SyncPanel({
                     disabled={busy || vaultPassword.length === 0}
                     onClick={() => void importPending()}
                   >
-                    {busy ? 'Проверяем…' : 'Импортировать хранилище'}
+                    {busy ? t('Проверяем…') : t('Импортировать хранилище')}
                   </button>
                   <button
                     type="button"
@@ -263,7 +272,7 @@ export function SyncPanel({
                       setVaultPassword('');
                     }}
                   >
-                    Отмена
+                    {t('Отмена')}
                   </button>
                 </div>
               </div>
@@ -271,7 +280,7 @@ export function SyncPanel({
               <>
                 {!scanning && (
                   <button type="button" className="primary" onClick={startScan}>
-                    Включить камеру
+                    {t('Включить камеру')}
                   </button>
                 )}
                 {scanning && (
@@ -288,7 +297,10 @@ export function SyncPanel({
                       style={{ width: `${(progress.done / progress.total) * 100}%` }}
                     />
                     <span>
-                      {progress.done} / {progress.total} кадров
+                      {t('{done} / {total} кадров', {
+                        done: progress.done,
+                        total: progress.total,
+                      })}
                     </span>
                   </div>
                 )}
@@ -304,13 +316,13 @@ export function SyncPanel({
                       setResult(null);
                     }}
                   >
-                    Сбросить прогресс и начать заново
+                    {t('Сбросить прогресс и начать заново')}
                   </button>
                 )}
                 <p className="hint">
-                  Если прогресс застрял — нажмите «Сбросить», на компьютере «Сначала»,
-                  затем снова «Начать показ». Держите телефон так, чтобы QR занимал
-                  половину кадра. Камера работает только по HTTPS или на localhost.
+                  {t(
+                    'Если прогресс застрял — нажмите «Сбросить», на компьютере «Сначала», затем снова «Начать показ». Держите телефон так, чтобы QR занимал половину кадра. Камера работает только по HTTPS или на localhost.',
+                  )}
                 </p>
               </>
             )}
@@ -320,10 +332,10 @@ export function SyncPanel({
         {tab === 'file' && (
           <div className="stack">
             <button type="button" className="secondary" onClick={() => void exportSync()}>
-              Сохранить пакет .qrvs
+              {t('Сохранить пакет .qrvs')}
             </button>
             <label className="field">
-              <span>Импортировать пакет .qrvs или vault.qrv</span>
+              <span>{t('Импортировать пакет .qrvs или vault.qrv')}</span>
               <input
                 type="file"
                 accept=".qrvs,.qrv,application/octet-stream"
@@ -348,8 +360,10 @@ export function SyncPanel({
                       setConflicts(applied.conflicts);
                       setResult(
                         applied.conflicts > 0
-                          ? `Изменения применены. Конфликтов: ${applied.conflicts}.`
-                          : 'Изменения применены. Конфликтов нет.',
+                          ? t('Изменения применены. Конфликтов: {count}.', {
+                              count: applied.conflicts,
+                            })
+                          : t('Изменения применены. Конфликтов нет.'),
                       );
                     } catch (cause) {
                       setError(messageForError(cause));
@@ -361,10 +375,9 @@ export function SyncPanel({
               />
             </label>
             <p className="hint">
-              `.qrvs` — только для устройств с тем же ключом vault. Для переноса
-              хранилища с другого адреса/устройства выберите здесь `vault.qrv` —
-              приложение попросит мастер-пароль и заменит локальное хранилище. Либо
-              «Настройки» → «Импорт vault.qrv».
+              {t(
+                '`.qrvs` — только для устройств с тем же ключом vault. Для переноса хранилища с другого адреса/устройства выберите здесь `vault.qrv` — приложение попросит мастер-пароль и заменит локальное хранилище. Либо «Настройки» → «Импорт vault.qrv».',
+              )}
             </p>
           </div>
         )}

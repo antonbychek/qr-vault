@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { VaultState } from '../core/types';
+import { useI18n } from '../i18n';
 import { APP_VERSION } from '../version';
 import { getVaultPath, isTauriRuntime, pickImportFile } from './tauriFiles';
+import { LanguageSwitch } from './LanguageSwitch';
 import { loadLegacyIndexedDbVault } from '../storage/idb';
 import type { ImportMode } from './useVault';
 import { messageForError } from './useVault';
@@ -31,6 +33,7 @@ export function SettingsPanel({
   onToast,
   onClose,
 }: SettingsPanelProps) {
+  const { t } = useI18n();
   const autolock = typeof state.settings.autolock?.value === 'number' ? state.settings.autolock.value : 5;
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -88,50 +91,53 @@ export function SettingsPanel({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
-          <h2>Настройки</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label="Закрыть">
-            ✕
-          </button>
+          <h2>{t('Настройки')}</h2>
+          <div className="modal-head-tools">
+            <LanguageSwitch />
+            <button type="button" className="icon" onClick={onClose} aria-label={t('Закрыть')}>
+              ✕
+            </button>
+          </div>
         </div>
 
         {error && <div className="notice error">{error}</div>}
 
         <div className="settings-grid">
           <section className="settings-block">
-            <h3>Безопасность</h3>
+            <h3>{t('Безопасность')}</h3>
             <label className="field">
-              <span>Автоблокировка</span>
+              <span>{t('Автоблокировка')}</span>
               <select
                 value={autolock}
                 onChange={(event) => onSetSetting('autolock', Number(event.target.value))}
               >
                 {[1, 5, 15, 30].map((minutes) => (
                   <option key={minutes} value={minutes}>
-                    {minutes} мин
+                    {t('{count} мин', { count: minutes })}
                   </option>
                 ))}
               </select>
             </label>
 
-            <h4>Смена мастер-пароля</h4>
+            <h4>{t('Смена мастер-пароля')}</h4>
             <div className="stack tight">
               <input
                 type="password"
-                placeholder="Текущий пароль"
+                placeholder={t('Текущий пароль')}
                 autoComplete="current-password"
                 value={oldPassword}
                 onChange={(event) => setOldPassword(event.target.value)}
               />
               <input
                 type="password"
-                placeholder="Новый пароль (мин. 12)"
+                placeholder={t('Новый пароль (мин. 12)')}
                 autoComplete="new-password"
                 value={newPassword}
                 onChange={(event) => setNewPassword(event.target.value)}
               />
               <input
                 type="password"
-                placeholder="Повторите новый"
+                placeholder={t('Повторите новый')}
                 autoComplete="new-password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
@@ -142,7 +148,7 @@ export function SettingsPanel({
                 disabled={busy}
                 onClick={() => {
                   if (newPassword !== confirmPassword) {
-                    setError('Новые пароли не совпадают.');
+                    setError(t('Новые пароли не совпадают.'));
                     return;
                   }
                   void run(async () => {
@@ -150,32 +156,39 @@ export function SettingsPanel({
                     setOldPassword('');
                     setNewPassword('');
                     setConfirmPassword('');
-                    onToast('Мастер-пароль изменён. На других устройствах потребуется новый пароль.');
+                    onToast(t('Мастер-пароль изменён. На других устройствах потребуется новый пароль.'));
                   });
                 }}
               >
-                Изменить пароль
+                {t('Изменить пароль')}
               </button>
               <p className="hint">
-                DEK не меняется, поэтому синхронизация продолжится. После применения
-                нового пароля на другом устройстве старый перестанет приниматься.
+                {t(
+                  'DEK не меняется, поэтому синхронизация продолжится. После применения нового пароля на другом устройстве старый перестанет приниматься.',
+                )}
               </p>
             </div>
           </section>
 
           <section className="settings-block">
-            <h3>Данные</h3>
+            <h3>{t('Данные')}</h3>
             <div className="stack tight">
               <button type="button" className="secondary" onClick={() => void onExport()}>
-                Экспортировать vault.qrv
+                {t('Экспортировать vault.qrv')}
               </button>
               <button type="button" className="secondary" onClick={() => void onExportBackup()}>
-                Скачать резервную копию
+                {t('Скачать резервную копию')}
               </button>
             </div>
             <p className="hint">
-              Постоянное хранилище:{' '}
-              {persisted === null ? 'проверяем…' : persisted ? 'включено' : 'не гарантировано'}
+              {t('Постоянное хранилище: {status}', {
+                status:
+                  persisted === null
+                    ? t('проверяем…')
+                    : persisted
+                      ? t('включено')
+                      : t('не гарантировано'),
+              })}
             </p>
             {persisted === false && (
               <button
@@ -185,15 +198,16 @@ export function SettingsPanel({
                   void navigator.storage?.persist?.().then((value) => setPersisted(value));
                 }}
               >
-                Запросить постоянное хранилище
+                {t('Запросить постоянное хранилище')}
               </button>
             )}
             <p className="hint">
-              Android может выгрузить PWA при нехватке памяти. Данные в IndexedDB при
-              этом обычно сохраняются, но надёжнее периодически делать экспорт.
+              {t(
+                'Android может выгрузить PWA при нехватке памяти. Данные в IndexedDB при этом обычно сохраняются, но надёжнее периодически делать экспорт.',
+              )}
             </p>
 
-            <h4>Импорт vault.qrv</h4>
+            <h4>{t('Импорт vault.qrv')}</h4>
             <div className="stack tight">
               <input
                 type="file"
@@ -215,7 +229,7 @@ export function SettingsPanel({
                     })();
                   }}
                 >
-                  Выбрать файл через систему…
+                  {t('Выбрать файл через систему…')}
                 </button>
               )}
               {isTauriRuntime() && (
@@ -227,7 +241,7 @@ export function SettingsPanel({
                       try {
                         const bytes = await loadLegacyIndexedDbVault();
                         if (!bytes) {
-                          onToast('Данные старой версии в IndexedDB не найдены.');
+                          onToast(t('Данные старой версии в IndexedDB не найдены.'));
                           return;
                         }
                         setImportFile(
@@ -236,7 +250,9 @@ export function SettingsPanel({
                           }),
                         );
                         onToast(
-                          'Найдены данные старой версии. Введите старый мастер-пароль и нажмите «Импортировать».',
+                          t(
+                            'Найдены данные старой версии. Введите старый мастер-пароль и нажмите «Импортировать».',
+                          ),
                         );
                       } catch (cause) {
                         setError(messageForError(cause));
@@ -244,18 +260,18 @@ export function SettingsPanel({
                     })();
                   }}
                 >
-                  Найти данные старой версии (IndexedDB)
+                  {t('Найти данные старой версии (IndexedDB)')}
                 </button>
               )}
               <input
                 type="password"
-                placeholder="Пароль импортируемого vault"
+                placeholder={t('Пароль импортируемого vault')}
                 value={importPassword}
                 onChange={(event) => setImportPassword(event.target.value)}
               />
               <select value={importMode} onChange={(event) => setImportMode(event.target.value as ImportMode)}>
-                <option value="replace">Заменить текущее (vault с другого адреса/устройства)</option>
-                <option value="merge">Слить (только копии одного и того же vault)</option>
+                <option value="replace">{t('Заменить текущее (vault с другого адреса/устройства)')}</option>
+                <option value="merge">{t('Слить (только копии одного и того же vault)')}</option>
               </select>
               <button
                 type="button"
@@ -267,38 +283,37 @@ export function SettingsPanel({
                     await onImport(importFile, importPassword, importMode);
                     setImportFile(null);
                     setImportPassword('');
-                    onToast('Импорт завершён.');
+                    onToast(t('Импорт завершён.'));
                   })
                 }
               >
-                Импортировать
+                {t('Импортировать')}
               </button>
               <p className="hint">
-                «Слить» работает только для копий одного и того же vault (одинаковый
-                keyId). Vault, созданный отдельно в другом origin/на другом устройстве,
-                так не сольётся — используйте «Заменить». Перед импортом автоматически
-                создаётся резервная копия.
+                {t(
+                  '«Слить» работает только для копий одного и того же vault (одинаковый keyId). Vault, созданный отдельно в другом origin/на другом устройстве, так не сольётся — используйте «Заменить». Перед импортом автоматически создаётся резервная копия.',
+                )}
               </p>
             </div>
           </section>
 
           <section className="settings-block">
-            <h3>Устройство</h3>
+            <h3>{t('Устройство')}</h3>
             <dl className="kv">
               <div>
-                <dt>Имя</dt>
+                <dt>{t('Имя')}</dt>
                 <dd>{deviceName}</dd>
               </div>
               <div>
-                <dt>Устройств</dt>
+                <dt>{t('Устройств')}</dt>
                 <dd>{state.devices.length}</dd>
               </div>
               <div>
-                <dt>Записей</dt>
+                <dt>{t('Записей')}</dt>
                 <dd>{state.items.filter((item) => item.deletedAt === null).length}</dd>
               </div>
               <div>
-                <dt>Конфликтов</dt>
+                <dt>{t('Конфликтов')}</dt>
                 <dd>{state.conflicts.length + Object.keys(state.settingsConflicts).length}</dd>
               </div>
               <div>
@@ -306,39 +321,41 @@ export function SettingsPanel({
                 <dd className="mono">{state.vaultId.slice(0, 8)}</dd>
               </div>
               <div>
-                <dt>Версия</dt>
+                <dt>{t('Версия')}</dt>
                 <dd>{APP_VERSION}</dd>
               </div>
               <div>
-                <dt>Адрес</dt>
+                <dt>{t('Адрес')}</dt>
                 <dd className="mono">{window.location.origin}</dd>
               </div>
               {vaultPath && (
                 <div>
-                  <dt>Файл vault</dt>
+                  <dt>{t('Файл vault')}</dt>
                   <dd className="mono">{vaultPath}</dd>
                 </div>
               )}
             </dl>
             <p className="hint">
-              Хранилище привязано к адресу. При смене IP или порта откройте vault в
-              старом адресе, экспортируйте `vault.qrv` и импортируйте в новом.
+              {t(
+                'Хранилище привязано к адресу. При смене IP или порта откройте vault в старом адресе, экспортируйте `vault.qrv` и импортируйте в новом.',
+              )}
             </p>
           </section>
 
           <section className="settings-block danger-zone">
-            <h3>Опасная зона</h3>
+            <h3>{t('Опасная зона')}</h3>
             <p className="hint">
-              Удаляет зашифрованное хранилище, резервную копию и отметку установки на этом
-              устройстве. Другие устройства не затрагиваются.
+              {t(
+                'Удаляет зашифрованное хранилище, резервную копию и отметку установки на этом устройстве. Другие устройства не затрагиваются.',
+              )}
             </p>
             <button
               type="button"
               className="danger"
               onClick={() => {
-                const first = confirm('Удалить хранилище на этом устройстве?');
+                const first = confirm(t('Удалить хранилище на этом устройстве?'));
                 if (!first) return;
-                const second = confirm('Точно? Без экспортированной копии данные не восстановить.');
+                const second = confirm(t('Точно? Без экспортированной копии данные не восстановить.'));
                 if (!second) return;
                 void run(async () => {
                   await onDeleteAll();
@@ -346,7 +363,7 @@ export function SettingsPanel({
                 });
               }}
             >
-              Удалить данные на устройстве
+              {t('Удалить данные на устройстве')}
             </button>
           </section>
         </div>

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { Item } from '../core/types';
+import { useI18n } from '../i18n';
 import { copySecret } from './clipboard';
 import { ConflictPanel } from './ConflictPanel';
 import { InstallPanel } from './InstallPanel';
@@ -22,6 +23,7 @@ function matches(item: Item, query: string): boolean {
 }
 
 export function VaultScreen({ api, onToast }: VaultScreenProps) {
+  const { language, t } = useI18n();
   const state = api.state!;
   const [query, setQuery] = useState('');
   const [tag, setTag] = useState('');
@@ -42,8 +44,8 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
     () =>
       active
         .filter((item) => matches(item, query) && (!tag || item.tags.includes(tag)))
-        .sort((a, b) => a.title.localeCompare(b.title, 'ru')),
-    [active, query, tag],
+        .sort((a, b) => a.title.localeCompare(b.title, language)),
+    [active, query, tag, language],
   );
 
   const conflictCount = state.conflicts.length + Object.keys(state.settingsConflicts).length;
@@ -57,15 +59,20 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
         </div>
         <div className="topbar-actions">
           <button type="button" className="secondary" onClick={() => setInstallOpen(true)}>
-            📱 На телефон
+            {t('📱 На телефон')}
           </button>
           <button type="button" className="secondary" onClick={() => setSyncOpen(true)}>
-            Синхронизация
+            {t('Синхронизация')}
           </button>
-          <button type="button" className="icon" onClick={() => setSettingsOpen(true)} aria-label="Настройки">
+          <button
+            type="button"
+            className="icon"
+            onClick={() => setSettingsOpen(true)}
+            aria-label={t('Настройки')}
+          >
             ⚙
           </button>
-          <button type="button" className="icon" onClick={api.lock} aria-label="Заблокировать">
+          <button type="button" className="icon" onClick={api.lock} aria-label={t('Заблокировать')}>
             ⏻
           </button>
         </div>
@@ -74,7 +81,7 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
       <main className="content">
         {conflictCount > 0 && (
           <button type="button" className="banner warn" onClick={() => setConflictsOpen(true)}>
-            Конфликтов: {conflictCount}. Данные не потеряны — выберите версии.
+            {t('Конфликтов: {count}. Данные не потеряны — выберите версии.', { count: conflictCount })}
           </button>
         )}
 
@@ -82,19 +89,19 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
           <input
             className="search"
             type="search"
-            placeholder="Поиск по названию, логину, URL, заметкам и тегам"
+            placeholder={t('Поиск по названию, логину, URL, заметкам и тегам')}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
           <button type="button" className="primary" onClick={() => setEditor('new')}>
-            + Запись
+            {t('+ Запись')}
           </button>
         </div>
 
         {tags.length > 0 && (
           <div className="tags">
             <button type="button" className={tag === '' ? 'chip active' : 'chip'} onClick={() => setTag('')}>
-              Все
+              {t('Все')}
             </button>
             {tags.map((entry) => (
               <button
@@ -111,9 +118,9 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
 
         {visible.length === 0 ? (
           <div className="empty">
-            <p>{active.length === 0 ? 'Хранилище пустое.' : 'Ничего не найдено.'}</p>
+            <p>{active.length === 0 ? t('Хранилище пустое.') : t('Ничего не найдено.')}</p>
             <button type="button" className="primary" onClick={() => setEditor('new')}>
-              Добавить первую запись
+              {t('Добавить первую запись')}
             </button>
           </div>
         ) : (
@@ -125,10 +132,10 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
                     <div className="item-main">
                       <div className="item-title">
                         {item.title}
-                        {item.conflictId && <span className="badge danger">конфликт</span>}
+                        {item.conflictId && <span className="badge danger">{t('конфликт')}</span>}
                       </div>
                       <div className="item-sub">
-                        {item.fields.username || item.fields.url || 'без логина'}
+                        {item.fields.username || item.fields.url || t('без логина')}
                       </div>
                       {item.tags.length > 0 && (
                         <div className="item-tags">
@@ -146,8 +153,8 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
                     <button
                       type="button"
                       className="icon copy"
-                      title="Копировать пароль"
-                      aria-label={`Копировать пароль: ${item.title}`}
+                      title={t('Копировать пароль')}
+                      aria-label={t('Копировать пароль: {title}', { title: item.title })}
                       onClick={() => {
                         const value = item.fields.password;
                         if (value) void copySecret(value, onToast);
@@ -163,10 +170,10 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
         )}
 
         <footer className="statusbar">
-          <span>Записей: {active.length}</span>
-          <span>Устройство: {api.deviceName}</span>
+          <span>{t('Записей: {count}', { count: active.length })}</span>
+          <span>{t('Устройство: {name}', { name: api.deviceName })}</span>
           <button type="button" className="link" onClick={() => setTrashOpen(true)}>
-            Корзина ({deleted.length})
+            {t('Корзина ({count})', { count: deleted.length })}
           </button>
         </footer>
       </main>
@@ -179,7 +186,7 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
           onSave={(input) => {
             if (editor === 'new') api.addItem(input);
             else api.updateItem(editor.id, input);
-            onToast('Запись сохранена.');
+            onToast(t('Запись сохранена.'));
           }}
           onDelete={editor === 'new' ? undefined : () => api.deleteItem(editor.id)}
         />
@@ -233,13 +240,18 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
         <div className="modal-backdrop" onClick={() => setTrashOpen(false)}>
           <div className="modal" onClick={(event) => event.stopPropagation()}>
             <div className="modal-head">
-              <h2>Корзина</h2>
-              <button type="button" className="icon" onClick={() => setTrashOpen(false)} aria-label="Закрыть">
+              <h2>{t('Корзина')}</h2>
+              <button
+                type="button"
+                className="icon"
+                onClick={() => setTrashOpen(false)}
+                aria-label={t('Закрыть')}
+              >
                 ✕
               </button>
             </div>
             {deleted.length === 0 ? (
-              <p className="hint">Корзина пуста.</p>
+              <p className="hint">{t('Корзина пуста.')}</p>
             ) : (
               <ul className="item-list">
                 {deleted.map((item) => (
@@ -247,10 +259,10 @@ export function VaultScreen({ api, onToast }: VaultScreenProps) {
                     <div className="item static">
                       <div className="item-main">
                         <div className="item-title">{item.title}</div>
-                        <div className="item-sub">удалена</div>
+                        <div className="item-sub">{t('удалена')}</div>
                       </div>
                       <button type="button" className="secondary" onClick={() => api.restoreItem(item.id)}>
-                        Восстановить
+                        {t('Восстановить')}
                       </button>
                     </div>
                   </li>

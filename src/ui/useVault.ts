@@ -25,6 +25,7 @@ import {
 } from '../crypto/vault';
 import { buildSyncPackage, openSyncPackage, SyncKeyMismatchError } from '../sync/package';
 import { toBase64 } from '../crypto/encoding';
+import { translate } from '../i18n';
 import * as storage from '../storage';
 
 export type AppStatus = 'loading' | 'setup' | 'recovery' | 'locked' | 'unlocked';
@@ -62,24 +63,26 @@ export interface VaultApi {
 
 export function messageForError(error: unknown): string {
   if (error instanceof SyncKeyMismatchError) {
-    return 'Это пакет синхронизации (.qrvs) от другого vault. Пакет .qrvs подходит только для устройств с тем же ключом. Для переноса хранилища используйте «Настройки» → «Импорт vault.qrv» (режим «Заменить текущее») или выберите файл vault.qrv — приложение предложит пароль.';
+    return translate(
+      'Это пакет синхронизации (.qrvs) от другого vault. Пакет .qrvs подходит только для устройств с тем же ключом. Для переноса хранилища используйте «Настройки» → «Импорт vault.qrv» (режим «Заменить текущее») или выберите файл vault.qrv — приложение предложит пароль.',
+    );
   }
   if (error instanceof VaultError) {
     switch (error.code) {
       case 'bad_password':
-        return 'Неверный мастер-пароль или файл повреждён.';
+        return translate('Неверный мастер-пароль или файл повреждён.');
       case 'unsupported_version':
-        return 'Этот файл создан несовместимой версией приложения.';
+        return translate('Этот файл создан несовместимой версией приложения.');
       case 'bad_magic':
-        return 'Это не файл qr-vault.';
+        return translate('Это не файл qr-vault.');
       case 'invalid_state':
-        return 'Хранилище повреждено или имеет неверный формат.';
+        return translate('Хранилище повреждено или имеет неверный формат.');
       default:
-        return 'Файл хранилища повреждён.';
+        return translate('Файл хранилища повреждён.');
     }
   }
   if (error instanceof Error) return error.message;
-  return 'Неизвестная ошибка';
+  return translate('Неизвестная ошибка');
 }
 
 export function downloadBytes(bytes: Uint8Array, filename: string, type: string): Promise<void> {
@@ -120,7 +123,9 @@ export function useVault(): VaultApi {
       if (cancelled || settled) return;
       settled = true;
       setError(
-        'Хранилище не открылось за 10 секунд. Обычно это значит, что IndexedDB занят другой вкладкой qr-vault. Закройте другие вкладки/окна приложения и нажмите «Перезагрузить». Данные при этом не удаляются.',
+        translate(
+          'Хранилище не открылось за 10 секунд. Обычно это значит, что IndexedDB занят другой вкладкой qr-vault. Закройте другие вкладки/окна приложения и нажмите «Перезагрузить». Данные при этом не удаляются.',
+        ),
       );
       setStatus('recovery');
     }, 10_000);
@@ -179,7 +184,9 @@ export function useVault(): VaultApi {
 
   const create = useCallback(
     async (password: string): Promise<void> => {
-      if (password.length < 12) throw new Error('Мастер-пароль должен быть не короче 12 символов.');
+      if (password.length < 12) {
+        throw new Error(translate('Мастер-пароль должен быть не короче 12 символов.'));
+      }
       const initial = touchDevice(createEmptyState(), deviceId, deviceName);
       const bytes = await createVault(password, initial);
       await storage.saveVaultBytes(bytes);
@@ -196,7 +203,7 @@ export function useVault(): VaultApi {
   const unlock = useCallback(
     async (password: string): Promise<void> => {
       const bytes = await storage.loadVaultBytes();
-      if (!bytes) throw new Error('Хранилище не найдено.');
+      if (!bytes) throw new Error(translate('Хранилище не найдено.'));
       const session = await unlockVaultWithKey(password, bytes);
       sessionRef.current = session;
       setState(session.state);
@@ -277,8 +284,10 @@ export function useVault(): VaultApi {
   const changeMasterPassword = useCallback(
     async (oldPassword: string, newPassword: string): Promise<void> => {
       const session = sessionRef.current;
-      if (!session || !state) throw new Error('Хранилище заблокировано.');
-      if (newPassword.length < 12) throw new Error('Новый пароль должен быть не короче 12 символов.');
+      if (!session || !state) throw new Error(translate('Хранилище заблокировано.'));
+      if (newPassword.length < 12) {
+        throw new Error(translate('Новый пароль должен быть не короче 12 символов.'));
+      }
 
       const current = saveVault(session, touchDevice(state, deviceId, deviceName));
       const rotated = await changePassword(current, oldPassword, newPassword);
@@ -308,16 +317,19 @@ export function useVault(): VaultApi {
   const importVaultBytes = useCallback(
     async (bytes: Uint8Array, password: string, mode: ImportMode): Promise<void> => {
       if (bytes.length > 0 && bytes[0] === 0x7b) {
+        let isSyncPackage = false;
         try {
           const parsed = JSON.parse(new TextDecoder().decode(bytes)) as { format?: string };
-          if (parsed.format === 'qrvs') {
-            throw new Error(
-              'Это пакет синхронизации .qrvs, а не vault.qrv. .qrvs подходит только для устройств с тем же vault. Для переноса хранилища экспортируйте vault.qrv в старом приложении и импортируйте его здесь.',
-            );
-          }
-        } catch (cause) {
-          if (cause instanceof Error && cause.message.includes('пакет синхронизации')) throw cause;
+          isSyncPackage = parsed.format === 'qrvs';
+        } catch {
           // Not JSON: let the vault parser produce the normal error.
+        }
+        if (isSyncPackage) {
+          throw new Error(
+            translate(
+              'Это пакет синхронизации .qrvs, а не vault.qrv. .qrvs подходит только для устройств с тем же vault. Для переноса хранилища экспортируйте vault.qrv в старом приложении и импортируйте его здесь.',
+            ),
+          );
         }
       }
 
@@ -350,7 +362,7 @@ export function useVault(): VaultApi {
 
   const makePackage = useCallback(async (): Promise<{ bytes: Uint8Array; fingerprint: string }> => {
     const session = sessionRef.current;
-    if (!session || !state) throw new Error('Хранилище заблокировано.');
+    if (!session || !state) throw new Error(translate('Хранилище заблокировано.'));
     const hlc = formatHlc(nextHlc(null, deviceId));
     const current = touchDevice(state, deviceId, deviceName);
     const peer = current.devices
@@ -364,14 +376,14 @@ export function useVault(): VaultApi {
   /** The encrypted vault file itself, for onboarding a new device via QR. */
   const makeVaultPackage = useCallback(async (): Promise<{ bytes: Uint8Array; fingerprint: string }> => {
     const session = sessionRef.current;
-    if (!session || !state) throw new Error('Хранилище заблокировано.');
+    if (!session || !state) throw new Error(translate('Хранилище заблокировано.'));
     return { bytes: saveVault(session, state), fingerprint: 'vault' };
   }, [state]);
 
   const applyPackage = useCallback(
     async (bytes: Uint8Array): Promise<{ conflicts: number }> => {
       const session = sessionRef.current;
-      if (!session || !state) throw new Error('Хранилище заблокировано.');
+      if (!session || !state) throw new Error(translate('Хранилище заблокировано.'));
       const currentBytes = saveVault(session, state);
       await storage.saveBackupBytes(currentBytes);
 

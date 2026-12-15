@@ -98,6 +98,51 @@ h4 {
   margin-bottom: 22px;
 }
 
+.lang-switch {
+  display: inline-flex;
+  gap: 2px;
+  background: #12161f;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 2px;
+  flex: none;
+}
+
+.lang-switch button {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.lang-switch button.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.card .lang-switch {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+}
+
+.card {
+  position: relative;
+}
+
+.card .brand {
+  padding-right: 96px;
+}
+
+.modal-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .brand.small {
   margin: 0;
   font-weight: 700;

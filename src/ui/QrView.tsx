@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
+import { useI18n } from '../i18n';
 
 interface QrViewProps {
   frames: string[];
@@ -9,6 +10,7 @@ interface QrViewProps {
 const SPEEDS = [1, 2, 3, 5];
 
 export function QrView({ frames, fps = 2 }: QrViewProps) {
+  const { t } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -50,7 +52,7 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
   }, [manual, playing, frames.length, speed]);
 
   if (frames.length === 0) {
-    return <div className="qr-placeholder">Нет данных для QR</div>;
+    return <div className="qr-placeholder">{t('Нет данных для QR')}</div>;
   }
 
   const total = frames.length;
@@ -59,14 +61,14 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
   return (
     <div className="qr-view">
       <div className="qr-canvas-wrap">
-        <canvas ref={canvasRef} aria-label="QR-код для синхронизации" />
+        <canvas ref={canvasRef} aria-label={t('QR-код для синхронизации')} />
       </div>
 
       <div className="qr-meta">
         <span>
-          Кадр {Math.min(index + 1, total)} / {total}
+          {t('Кадр {current} / {total}', { current: Math.min(index + 1, total), total })}
         </span>
-        {!playing && !manual && multi && <span className="badge">на паузе</span>}
+        {!playing && !manual && multi && <span className="badge">{t('на паузе')}</span>}
       </div>
 
       {multi && (
@@ -79,7 +81,7 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
               setPlaying(false);
             }}
           >
-            {manual ? 'Ручной режим' : 'Авто'}
+            {manual ? t('Ручной режим') : t('Авто')}
           </button>
 
           {manual ? (
@@ -89,14 +91,14 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
                 className="secondary"
                 onClick={() => setIndex((value) => (value - 1 + total) % total)}
               >
-                ◀ Назад
+                {t('◀ Назад')}
               </button>
               <button
                 type="button"
                 className="primary"
                 onClick={() => setIndex((value) => (value + 1) % total)}
               >
-                Следующий ▶
+                {t('Следующий ▶')}
               </button>
             </>
           ) : (
@@ -109,10 +111,10 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
                   setPlaying(true);
                 }}
               >
-                ▶ Начать показ
+                {t('▶ Начать показ')}
               </button>
               <button type="button" className="secondary" onClick={() => setPlaying((value) => !value)}>
-                {playing ? 'Пауза' : 'Продолжить'}
+                {playing ? t('Пауза') : t('Продолжить')}
               </button>
               <button
                 type="button"
@@ -122,14 +124,14 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
                   setPlaying(false);
                 }}
               >
-                Сначала
+                {t('Сначала')}
               </button>
               <label className="speed">
-                Скорость
+                {t('Скорость')}
                 <select value={speed} onChange={(event) => setSpeed(Number(event.target.value))}>
                   {SPEEDS.map((value) => (
                     <option key={value} value={value}>
-                      {value} кадр/с
+                      {t('{count} кадр/с', { count: value })}
                     </option>
                   ))}
                 </select>
@@ -142,8 +144,12 @@ export function QrView({ frames, fps = 2 }: QrViewProps) {
       {multi && (
         <p className="hint">
           {manual
-            ? 'Нажимайте «Следующий», когда телефон сообщит о новом кадре. Самый надёжный режим для большого количества кадров.'
-            : 'Наведите телефон, затем нажмите «Начать показ». Если телефон не успевает — 1 кадр/с или ручной режим.'}
+            ? t(
+                'Нажимайте «Следующий», когда телефон сообщит о новом кадре. Самый надёжный режим для большого количества кадров.',
+              )
+            : t(
+                'Наведите телефон, затем нажмите «Начать показ». Если телефон не успевает — 1 кадр/с или ручной режим.',
+              )}
         </p>
       )}
     </div>

@@ -1,3 +1,5 @@
+import { translate } from '../i18n';
+
 const SETS = {
   lower: 'abcdefghijklmnopqrstuvwxyz',
   upper: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ',
@@ -58,7 +60,7 @@ function shuffle(chars: string[]): string[] {
 
 export function generatePassword(options: PasswordOptions): string {
   const enabled = (Object.keys(SETS) as (keyof typeof SETS)[]).filter((key) => options[key]);
-  if (enabled.length === 0) throw new Error('Выберите хотя бы один набор символов');
+  if (enabled.length === 0) throw new Error(translate('Выберите хотя бы один набор символов'));
 
   const length = Math.max(enabled.length, Math.min(128, Math.round(options.length)));
   const pool = enabled.map((key) => SETS[key]).join('');
@@ -77,10 +79,16 @@ export interface Strength {
 }
 
 export function passwordStrength(password: string): Strength {
-  if (!password) return { score: 0, label: 'Пусто', hint: 'Введите пароль' };
+  if (!password) {
+    return { score: 0, label: translate('Пусто'), hint: translate('Введите пароль') };
+  }
   const lower = password.toLowerCase();
   if (COMMON.some((common) => lower.includes(common))) {
-    return { score: 0, label: 'Очень слабый', hint: 'Этот пароль есть в списке частых' };
+    return {
+      score: 0,
+      label: translate('Очень слабый'),
+      hint: translate('Этот пароль есть в списке частых'),
+    };
   }
 
   const classes =
@@ -105,5 +113,9 @@ export function passwordStrength(password: string): Strength {
     'Отлично',
   ];
   const clamped = Math.max(0, Math.min(4, score)) as Strength['score'];
-  return { score: clamped, label: labels[clamped]!, hint: hints[clamped]! };
+  return {
+    score: clamped,
+    label: translate(labels[clamped]!),
+    hint: translate(hints[clamped]!),
+  };
 }

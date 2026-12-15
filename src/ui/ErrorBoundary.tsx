@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from 'react';
+import { translate } from '../i18n';
 
 interface Props {
   children: ReactNode;
@@ -21,15 +22,16 @@ export class ErrorBoundary extends Component<Props, State> {
         <main className="shell">
           <section className="card">
             <h1>qr-vault</h1>
-            <p className="subtitle">Приложение столкнулось с ошибкой</p>
+            <p className="subtitle">{translate('Приложение столкнулось с ошибкой')}</p>
             <div className="notice error">{this.state.error.message}</div>
             <p className="hint">
-              Данные в хранилище не удалены. Не очищайте данные сайта — сначала
-              попробуйте перезагрузить приложение.
+              {translate(
+                'Данные в хранилище не удалены. Не очищайте данные сайта — сначала попробуйте перезагрузить приложение.',
+              )}
             </p>
             <div className="actions-row">
               <button type="button" className="primary" onClick={() => window.location.reload()}>
-                Перезагрузить
+                {translate('Перезагрузить')}
               </button>
             </div>
           </section>

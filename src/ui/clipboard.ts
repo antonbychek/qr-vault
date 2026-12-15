@@ -1,3 +1,5 @@
+import { translate } from '../i18n';
+
 function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -24,12 +26,12 @@ export async function copySecret(
   onToast: (message: string) => void,
 ): Promise<void> {
   if (!value) {
-    onToast('Пароль пуст.');
+    onToast(translate('Пароль пуст.'));
     return;
   }
   try {
     await writeClipboard(value);
-    onToast('Пароль скопирован. Буфер очистится через 30 секунд.');
+    onToast(translate('Пароль скопирован. Буфер очистится через 30 секунд.'));
 
     const isAndroid = /Android/i.test(navigator.userAgent);
     if (isAndroid) return;
@@ -45,6 +47,6 @@ export async function copySecret(
       })();
     }, 30_000);
   } catch {
-    onToast('Не удалось скопировать: браузер заблокировал доступ к буферу.');
+    onToast(translate('Не удалось скопировать: браузер заблокировал доступ к буферу.'));
   }
 }

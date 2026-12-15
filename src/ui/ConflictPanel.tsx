@@ -1,4 +1,5 @@
 import type { VaultState } from '../core/types';
+import { useI18n } from '../i18n';
 import { formatHlcDate } from './format';
 
 interface ConflictPanelProps {
@@ -14,6 +15,7 @@ export function ConflictPanel({
   onResolveSetting,
   onClose,
 }: ConflictPanelProps) {
+  const { t } = useI18n();
   const itemConflicts = state.conflicts;
   const settingConflicts = Object.values(state.settingsConflicts);
   const total = itemConflicts.length + settingConflicts.length;
@@ -22,33 +24,39 @@ export function ConflictPanel({
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal wide" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
-          <h2>Конфликты ({total})</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label="Закрыть">
+          <h2>{t('Конфликты ({count})', { count: total })}</h2>
+          <button type="button" className="icon" onClick={onClose} aria-label={t('Закрыть')}>
             ✕
           </button>
         </div>
 
-        {total === 0 && <p className="hint">Конфликтов нет.</p>}
+        {total === 0 && <p className="hint">{t('Конфликтов нет.')}</p>}
 
         <div className="stack">
           {itemConflicts.map((conflict) => (
             <div key={conflict.id} className="conflict">
               <div className="conflict-head">
-                <b>Запись</b>
-                <span className="hint">конфликт от {formatHlcDate(conflict.createdAt)}</span>
+                <b>{t('Запись')}</b>
+                <span className="hint">
+                  {t('конфликт от {date}', { date: formatHlcDate(conflict.createdAt) })}
+                </span>
               </div>
               <div className="conflict-versions">
                 {conflict.versions.map((version) => (
                   <div key={version.hash} className="conflict-version">
                     <div>
-                      <b>{version.item.title || '(без названия)'}</b>
-                      {version.item.deletedAt && <span className="badge danger">удалена</span>}
+                      <b>{version.item.title || t('(без названия)')}</b>
+                      {version.item.deletedAt && <span className="badge danger">{t('удалена')}</span>}
                       <div className="hint">
-                        изменено {formatHlcDate(version.item.updatedAt)} ·{' '}
-                        {version.item.fields.username || 'без логина'}
+                        {t('изменено {date} · {username}', {
+                          date: formatHlcDate(version.item.updatedAt),
+                          username: version.item.fields.username || t('без логина'),
+                        })}
                       </div>
                       {version.item.fields.password && (
-                        <div className="mono">пароль: {'•'.repeat(10)}</div>
+                        <div className="mono">
+                          {t('пароль: {mask}', { mask: '•'.repeat(10) })}
+                        </div>
                       )}
                     </div>
                     <button
@@ -56,7 +64,7 @@ export function ConflictPanel({
                       className="secondary"
                       onClick={() => onResolveConflict(conflict.id, version.hash)}
                     >
-                      Выбрать
+                      {t('Выбрать')}
                     </button>
                   </div>
                 ))}
@@ -67,8 +75,10 @@ export function ConflictPanel({
           {settingConflicts.map((conflict) => (
             <div key={conflict.key} className="conflict">
               <div className="conflict-head">
-                <b>Настройка: {conflict.key}</b>
-                <span className="hint">конфликт от {formatHlcDate(conflict.createdAt)}</span>
+                <b>{t('Настройка: {key}', { key: conflict.key })}</b>
+                <span className="hint">
+                  {t('конфликт от {date}', { date: formatHlcDate(conflict.createdAt) })}
+                </span>
               </div>
               <div className="conflict-versions">
                 {conflict.versions.map((version) => (
@@ -82,7 +92,7 @@ export function ConflictPanel({
                       className="secondary"
                       onClick={() => onResolveSetting(conflict.key, version.hash)}
                     >
-                      Выбрать
+                      {t('Выбрать')}
                     </button>
                   </div>
                 ))}
@@ -92,8 +102,9 @@ export function ConflictPanel({
         </div>
 
         <p className="hint">
-          Обе версии сохранены. Выберите, какая останется; вторая не будет удалена до
-          разрешения конфликта.
+          {t(
+            'Обе версии сохранены. Выберите, какая останется; вторая не будет удалена до разрешения конфликта.',
+          )}
         </p>
       </div>
     </div>

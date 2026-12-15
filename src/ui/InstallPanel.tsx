@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useI18n } from '../i18n';
 import { getHostInfo, isTauriRuntime, startHostServer, stopHostServer, type HostInfo } from './hostInfo';
 import { QrView } from './QrView';
 
@@ -7,6 +8,7 @@ interface InstallPanelProps {
 }
 
 export function InstallPanel({ onClose }: InstallPanelProps) {
+  const { language, t } = useI18n();
   const [info, setInfo] = useState<HostInfo | null>(null);
   const [ip, setIp] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +35,15 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
     let cancelled = false;
     void (async () => {
       try {
-        const data = await getHostInfo();
+        let data: HostInfo;
+        try {
+          data = await getHostInfo();
+        } catch (cause) {
+          // Closing this panel stops the local server. Opening it again should
+          // bring the server back automatically, without a manual restart.
+          if (!isTauriRuntime()) throw cause;
+          data = await startHostServer();
+        }
         if (cancelled) return;
         setInfo(data);
         setIp(data.primaryIp || data.ips[0] || '');
@@ -66,7 +76,7 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
   }
 
   async function stopServer(): Promise<void> {
-    if (!confirm('Остановить локальный сервер? Телефон потеряет доступ к приложению.')) return;
+    if (!confirm(t('Остановить локальный сервер? Телефон потеряет доступ к приложению.'))) return;
     setLoading(true);
     setError(null);
     try {
@@ -80,47 +90,65 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
     }
   }
 
+  async function closePanel(): Promise<void> {
+    if (isTauriRuntime()) {
+      try {
+        await stopHostServer();
+      } catch {
+        // The app is closing the panel anyway; a port error is not fatal here.
+      }
+    }
+    onClose();
+  }
+
   const installUrl = useMemo(() => {
     if (!info || !ip) return '';
-    return `http://${ip}:${info.httpPort}/install`;
-  }, [info, ip]);
+    return `http://${ip}:${info.httpPort}/install?lang=${language}`;
+  }, [info, ip, language]);
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
+    <div className="modal-backdrop" onClick={() => void closePanel()}>
       <div className="modal wide" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
-          <h2>Установить на телефон</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label="Закрыть">
+          <h2>{t('Установить на телефон')}</h2>
+          <button
+            type="button"
+            className="icon"
+            onClick={() => void closePanel()}
+            aria-label={t('Закрыть')}
+          >
             ✕
           </button>
         </div>
 
-        {loading && <p className="hint">Проверяем локальный сервер…</p>}
+        {loading && <p className="hint">{t('Проверяем локальный сервер…')}</p>}
 
         {error && !loading && (
           <>
             <div className="notice error">{error}</div>
             <div className="actions-row">
               <button type="button" className="primary" onClick={() => void refresh()}>
-                Проверить ещё раз
+                {t('Проверить ещё раз')}
               </button>
               {isTauriRuntime() && (
                 <button type="button" className="secondary" onClick={() => void startServer()}>
-                  Запустить сервер
+                  {t('Запустить сервер')}
                 </button>
               )}
             </div>
             <p className="hint">
-              Сервер запускается автоматически вместе с приложением. Если он был
-              остановлен, нажмите «Запустить сервер».
+              {t(
+                'Сервер запускается автоматически вместе с приложением. Если он был остановлен, нажмите «Запустить сервер».',
+              )}
             </p>
           </>
         )}
 
         {stopped && !loading && !error && (
           <div className="notice warn">
-            Локальный сервер остановлен. Телефон не сможет подключиться, пока вы не
-            запустите его снова.
+            {t(
+              'Локальный сервер остановлен. Телефон не сможет подключиться, пока вы не запустите его снова.',
+            )}
           </div>
         )}
 
@@ -130,7 +158,7 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
               <QrView frames={[installUrl]} />
               {info.ips.length > 1 && (
                 <label className="field">
-                  <span>Адрес компьютера в сети</span>
+                  <span>{t('Адрес компьютера в сети')}</span>
                   <select value={ip} onChange={(event) => setIp(event.target.value)}>
                     {info.ips.map((address) => (
                       <option key={address} value={address}>
@@ -139,8 +167,9 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
                     ))}
                   </select>
                   <span className="hint">
-                    Если телефон не открывает ссылку, выберите другой адрес — это может
-                    быть VPN или виртуальный адаптер.
+                    {t(
+                      'Если телефон не открывает ссылку, выберите другой адрес — это может быть VPN или виртуальный адаптер.',
+                    )}
                   </span>
                 </label>
               )}
@@ -149,39 +178,43 @@ export function InstallPanel({ onClose }: InstallPanelProps) {
             <div className="install-steps">
               <ol>
                 <li>
-                  Компьютер и телефон — в одной Wi-Fi сети. VPN на телефоне лучше
-                  отключить.
+                  {t(
+                    'Компьютер и телефон — в одной Wi-Fi сети. VPN на телефоне лучше отключить.',
+                  )}
                 </li>
                 <li>
-                  Отсканируйте QR камерой телефона или откройте вручную:
+                  {t('Отсканируйте QR камерой телефона или откройте вручную:')}
                   <div className="mono selectable">{installUrl}</div>
                 </li>
                 <li>
-                  На странице скачайте <b>qr-vault-ca.crt</b> и установите как
-                  «Сертификат CA» (Настройки → Безопасность → Шифрование и учётные
-                  данные).
+                  {t(
+                    'На странице скачайте qr-vault-ca.crt и установите как «Сертификат CA» (Настройки → Безопасность → Шифрование и учётные данные).',
+                  )}
                 </li>
                 <li>
-                  Сверьте отпечаток CA с этим окном:
+                  {t('Сверьте отпечаток CA с этим окном:')}
                   <div className="mono selectable">{info.caFingerprint}</div>
                 </li>
                 <li>
-                  Вернитесь на страницу установки и нажмите «Открыть qr-vault».
-                  Введите мастер-пароль.
+                  {t(
+                    'Вернитесь на страницу установки и нажмите «Открыть qr-vault». Введите мастер-пароль.',
+                  )}
                 </li>
                 <li>
-                  Меню Chrome → «Добавить на главный экран». После этого приложение
-                  работает офлайн.
+                  {t(
+                    'Меню Chrome → «Добавить на главный экран». После этого приложение работает офлайн.',
+                  )}
                 </li>
               </ol>
 
               <div className="notice">
-                Без установки CA браузер не даст камеру и service worker, поэтому
-                офлайн-режим не заработает. Это одноразовый шаг.
+                {t(
+                  'Без установки CA браузер не даст камеру и service worker, поэтому офлайн-режим не заработает. Это одноразовый шаг.',
+                )}
               </div>
 
               <button type="button" className="link danger" onClick={() => void stopServer()}>
-                Остановить локальный сервер
+                {t('Остановить локальный сервер')}
               </button>
             </div>
           </div>

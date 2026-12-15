@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import jsQR from 'jsqr';
+import { translate, useI18n } from '../i18n';
 
 interface QrScannerProps {
   active: boolean;
@@ -8,6 +9,7 @@ interface QrScannerProps {
 }
 
 export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
+  const { t } = useI18n();
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameCallback = useRef(onFrame);
@@ -71,7 +73,7 @@ export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
     void (async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) {
-          throw new Error('Камера недоступна в этом браузере.');
+          throw new Error(translate('Камера недоступна в этом браузере.'));
         }
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
@@ -118,10 +120,10 @@ export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
       } catch (cause) {
         const message =
           cause instanceof DOMException && cause.name === 'NotAllowedError'
-            ? 'Доступ к камере запрещён. Разрешите камеру в настройках браузера.'
+            ? translate('Доступ к камере запрещён. Разрешите камеру в настройках браузера.')
             : cause instanceof Error
               ? cause.message
-              : 'Не удалось открыть камеру.';
+              : translate('Не удалось открыть камеру.');
         setError(message);
       }
     })();
@@ -146,15 +148,15 @@ export function QrScanner({ active, onFrame, onStop }: QrScannerProps) {
         <div className="notice error">
           {error}
           <button type="button" className="link" onClick={onStop}>
-            Закрыть
+            {t('Закрыть')}
           </button>
         </div>
       )}
       {!error && (
         <div className="scanner-actions">
-          <span className="hint">Наведите камеру на QR-код</span>
+          <span className="hint">{t('Наведите камеру на QR-код')}</span>
           <button type="button" className="secondary" onClick={onStop}>
-            Остановить
+            {t('Остановить')}
           </button>
         </div>
       )}

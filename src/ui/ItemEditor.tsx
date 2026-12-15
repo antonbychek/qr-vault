@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Item, ItemType } from '../core/types';
+import { useI18n } from '../i18n';
 import { copySecret } from './clipboard';
 import { formatHlcDate } from './format';
 import {
@@ -26,6 +27,7 @@ const TYPES: { value: ItemType; label: string }[] = [
 ];
 
 export function ItemEditor({ item, onSave, onDelete, onClose, onToast }: ItemEditorProps) {
+  const { t } = useI18n();
   const [type, setType] = useState<ItemType>(item?.type ?? 'login');
   const [title, setTitle] = useState(item?.title ?? '');
   const [username, setUsername] = useState(item?.fields.username ?? '');
@@ -42,7 +44,7 @@ export function ItemEditor({ item, onSave, onDelete, onClose, onToast }: ItemEdi
 
   function save(): void {
     if (!title.trim()) {
-      setError('Название не может быть пустым.');
+      setError(t('Название не может быть пустым.'));
       return;
     }
     const parsedTags = tags
@@ -68,36 +70,36 @@ export function ItemEditor({ item, onSave, onDelete, onClose, onToast }: ItemEdi
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(event) => event.stopPropagation()}>
         <div className="modal-head">
-          <h2>{item ? 'Редактировать запись' : 'Новая запись'}</h2>
-          <button type="button" className="icon" onClick={onClose} aria-label="Закрыть">
+          <h2>{item ? t('Редактировать запись') : t('Новая запись')}</h2>
+          <button type="button" className="icon" onClick={onClose} aria-label={t('Закрыть')}>
             ✕
           </button>
         </div>
 
         <div className="stack">
           <label className="field">
-            <span>Тип</span>
+            <span>{t('Тип')}</span>
             <select value={type} onChange={(event) => setType(event.target.value as ItemType)}>
               {TYPES.map((entry) => (
                 <option key={entry.value} value={entry.value}>
-                  {entry.label}
+                  {t(entry.label)}
                 </option>
               ))}
             </select>
           </label>
 
           <label className="field">
-            <span>Название *</span>
+            <span>{t('Название *')}</span>
             <input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus />
           </label>
 
           <label className="field">
-            <span>Логин</span>
+            <span>{t('Логин')}</span>
             <input value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="off" />
           </label>
 
           <div className="field">
-            <span>Пароль</span>
+            <span>{t('Пароль')}</span>
             <div className="input-row">
               <input
                 type={showPassword ? 'text' : 'password'}
@@ -108,10 +110,10 @@ export function ItemEditor({ item, onSave, onDelete, onClose, onToast }: ItemEdi
               <button type="button" className="icon" onClick={() => setShowPassword((value) => !value)}>
                 {showPassword ? '🙈' : '👁'}
               </button>
-              <button type="button" className="icon" onClick={() => void copyPassword()} title="Копировать">
+              <button type="button" className="icon" onClick={() => void copyPassword()} title={t('Копировать')}>
                 ⧉
               </button>
-              <button type="button" className="icon" onClick={() => setGeneratorOpen((value) => !value)} title="Генератор">
+              <button type="button" className="icon" onClick={() => setGeneratorOpen((value) => !value)} title={t('Генератор')}>
                 ⚙
               </button>
             </div>
@@ -130,7 +132,7 @@ export function ItemEditor({ item, onSave, onDelete, onClose, onToast }: ItemEdi
           {generatorOpen && (
             <div className="generator">
               <label className="field">
-                <span>Длина: {options.length}</span>
+                <span>{t('Длина: {length}', { length: options.length })}</span>
                 <input
                   type="range"
                   min={8}
@@ -166,11 +168,11 @@ export function ItemEditor({ item, onSave, onDelete, onClose, onToast }: ItemEdi
                     setPassword(generatePassword(options));
                     setShowPassword(true);
                   } catch (cause) {
-                    setError(cause instanceof Error ? cause.message : 'Ошибка генератора');
+                    setError(cause instanceof Error ? cause.message : t('Ошибка генератора'));
                   }
                 }}
               >
-                Сгенерировать
+                {t('Сгенерировать')}
               </button>
             </div>
           )}
@@ -181,18 +183,21 @@ export function ItemEditor({ item, onSave, onDelete, onClose, onToast }: ItemEdi
           </label>
 
           <label className="field">
-            <span>Заметки</span>
+            <span>{t('Заметки')}</span>
             <textarea rows={4} value={notes} onChange={(event) => setNotes(event.target.value)} />
           </label>
 
           <label className="field">
-            <span>Теги (через запятую)</span>
-            <input value={tags} onChange={(event) => setTags(event.target.value)} placeholder="работа, личное" />
+            <span>{t('Теги (через запятую)')}</span>
+            <input value={tags} onChange={(event) => setTags(event.target.value)} placeholder={t('работа, личное')} />
           </label>
 
           {item && (
             <p className="hint">
-              Создано: {formatHlcDate(item.updatedAt)} · изменено устройством {item.lastDevice.slice(0, 8)}
+              {t('Создано: {date} · изменено устройством {device}', {
+                date: formatHlcDate(item.updatedAt),
+                device: item.lastDevice.slice(0, 8),
+              })}
             </p>
           )}
 
@@ -205,21 +210,21 @@ export function ItemEditor({ item, onSave, onDelete, onClose, onToast }: ItemEdi
               type="button"
               className="danger"
               onClick={() => {
-                if (confirm('Удалить запись? Её можно будет восстановить из корзины.')) {
+                if (confirm(t('Удалить запись? Её можно будет восстановить из корзины.'))) {
                   onDelete();
                   onClose();
                 }
               }}
             >
-              Удалить
+              {t('Удалить')}
             </button>
           )}
           <div className="spacer" />
           <button type="button" className="secondary" onClick={onClose}>
-            Отмена
+            {t('Отмена')}
           </button>
           <button type="button" className="primary" onClick={save}>
-            Сохранить
+            {t('Сохранить')}
           </button>
         </div>
       </div>
